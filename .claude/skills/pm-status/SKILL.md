@@ -6,7 +6,7 @@ description: >
 when_to_use: >
   Trigger when the user says: "pm-status", "status of the epic across repos", "can the epic close",
   "which repos are done", "move the multi-repo epic to ready for testing".
-allowed-tools: Read Grep Glob Bash Write Edit
+allowed-tools: Read Grep Glob Bash Write Edit AskUserQuestion
 ---
 
 # PM Status — Epic Lifecycle Across Repos
