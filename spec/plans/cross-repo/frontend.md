@@ -1,5 +1,5 @@
 # frontend — Cross-Repo Reference
-Read at commit `3c6d6022a3f2d6238d0ff2e1e9bd3fc535c268dc`.
+Read at commit `ac4230b9154d364d78628fc39542cb31ff0d7186`.
 
 ## Offers
 - `/config.js` (any method) -> `200 text/javascript`, body `window.API_URL = "<API_URL>";`. Evidence: frontend/src/serve.js:11-14
