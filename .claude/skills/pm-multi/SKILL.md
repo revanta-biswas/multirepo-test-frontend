@@ -7,7 +7,7 @@ description: >
 when_to_use: >
   Trigger when the user says: "pm-multi", "multi-repo", "set up a multi repo project", "start multi repo",
   "guide me through multi repo", "plan across my repos", "where am I in the multi-repo flow".
-allowed-tools: Read Grep Glob Bash Write Edit Agent AskUserQuestion
+allowed-tools: Read Grep Glob Bash Write Edit Agent AskUserQuestion WebFetch
 ---
 
 # PM Multi — The Guided Multi-Repo Experience

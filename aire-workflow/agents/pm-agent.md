@@ -32,12 +32,45 @@ Follow `common/multi-repo.md` Section 8. Say which PM workspace is in use and wh
    commit, then run `/pm-plan` again.
 3. `node aire-workflow/hooks/multi-repo.js stamps <pm-root>` shows every repo `current`. A `behind` repo → tell the
    user to run `/cross-repo-reference` first; do not plan on a stale doc. `unknown` → ask for the path.
-4. Every repo path is a clean git repository on its base branch (the PM files of a PM workspace kept in a repo's `.aire-pm/` must be committed there first, with the commit rule in `common/multi-repo.md` Section 8) (`git status --porcelain` empty,
-   `git rev-parse --abbrev-ref HEAD` = base). Otherwise list the repos and STOP.
+4. Every repo path is a clean git repository on its base branch (the PM files of a PM workspace kept in a repo's `.aire-pm/` must be committed there first, with the commit rule in `common/multi-repo.md` Section 8).
+   Check each repo with `node aire-workflow/hooks/multi-repo.js repo-ready <repo-path> <base>`: it prints `BLOCK:` lines for a wrong
+   branch or for real uncommitted work, and ignores files the framework's hooks write themselves (`reports/hooks-log/`).
+   Any `BLOCK:` -> list the repos and what blocks each, ask the user what to do (switch branch, commit it, or stop)
+   with the question tool, and STOP until it is fixed. **Never move, stash, delete or commit a user's files to get
+   past this check.**
 
 The PM workspace's own `aire-state.md` also needs, for the document checker: `## Branching` with
 `Base Branch: main` and NO `Epic Branch:` line (the PM workspace cuts no epic branch; that line would make
 the checker expect design-stage documents there), and a `## Story Tracker` of the whole story set.
+
+## Step 1.5: What are we planning? (ask; never invent the epic)
+The epic comes from the user, not from you. Do not propose epics based on what you saw in the code unless the user
+picks that option below. Ask with the question tool, ONE call:
+
+[Problem statement] "What do you want to work on? Tell me the problem or change, and I will plan the epic from it."
+1. "Describe it in my own words (Recommended)": the user types it next.
+2. "Describe it and attach files": the user types a description and gives file paths (a PRD, spec, ticket export,
+   notes, screenshots, a design doc; absolute, or relative to the folder you started in) or URLs.
+3. "Use a tracker ticket": the user gives a ticket ID or URL (Jira, Azure DevOps, GitHub issue).
+4. "Suggest ideas from the code": only now do you look at the reference doc and the deep dives and offer 3 to 4
+   candidate epics with one line each; the user picks one or types their own.
+
+After the choice, ask in the chat (plain message, then wait for the reply, since this is free text): for 1 "Describe
+the change: who is it for, what is wrong or missing today, and what should be true when it is done? A few sentences
+is enough", for 2 the same plus "and the file paths or URLs", for 3 "Paste the ticket ID or URL".
+
+Then:
+1. Read everything given: files with the Read tool (documents, PDFs, images), URLs by fetching them, a ticket through
+   the tracker rules in `common/tracker-sync.md`. If something cannot be read, say which and ask for another way.
+   Copy each attached file into `spec/plans/references/` in the PM workspace (keep its name) so the plan stays traceable.
+2. Write `spec/plans/problem-statement.md` in the PM workspace: **Who** it is for, **Problem**, **Desired outcome**,
+   **Scope** and **Out of scope**, **Constraints**, **Sources** (every file, URL and ticket you used), and **Open
+   questions** (things the sources do not answer).
+3. Show it, then ask with the question tool: "Is this the right problem?": "Yes, plan it (Recommended)" /
+   "Change it" (the user types what to change; apply and ask again). Ask any open questions that block planning with
+   the question tool too, one call, options that say what each choice does. A tracker ticket becomes the Parent
+   Epic of this plan (`common/tracker-sync.md` Section 2).
+Requirements Analysis in Step 2 starts from this document, never from your own guess of what the epic is.
 
 ## Step 2: Plan once, in the PM workspace
 0. **Read before slicing.** Read the reference doc (`spec/plans/cross-repo/INDEX.md` and each `<repo>.md`) for what
@@ -47,7 +80,7 @@ the checker expect design-stage documents there), and a `## Story Tracker` of th
    `spec/plans/repo-context.md`, one `## <repo>` section per repo: where a change of this epic would land (modules
    and files), the patterns, libraries and test layout to follow, and anything fragile to avoid. Every line names
    its source file. Use it to decide which repo owns each piece of work and to make acceptance criteria concrete.
-Run Tracker Selection and Parent Epic Capture, then Requirements Analysis and User Stories exactly as
+Run Tracker Selection and Parent Epic Capture, then Requirements Analysis (from `problem-statement.md`) and User Stories exactly as
 the single-repo flow does (same question files, same approval gates), with these additions:
 1. Requirements are written once, for the whole epic, in the PM workspace's `spec/plans/requirements.md`.
 2. Slice by repo. Each story is owned by exactly ONE repo: write `**Repo**: <name>` under its heading. A

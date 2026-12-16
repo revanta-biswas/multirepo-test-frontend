@@ -16,6 +16,7 @@
 //   node multi-repo.js locate-pm <dir>           print the PM workspace for this folder (itself, its PM Workspace, or a sibling); exit 1 if none
 //   node multi-repo.js bootstrap-pm <pm-dir> --epic <id> --repo <name>=<path> [--repo ...] [--from <aire-repo>]   create (or extend) a PM workspace
 //   node multi-repo.js scan <dir> [--json]       checklist of what exists (PM workspace, deep dives, reference doc, plan) and what is next
+//   node multi-repo.js repo-ready <repo> [base]  BLOCK: lines when a repo is not on its base branch or has uncommitted work (hook logs ignored)
 //   node multi-repo.js deep-dives <pm-root>      each repo's root reverse-engineering docs: present or missing (exit 1 if any repo lacks them)
 //
 // Exit 0 = clean, 1 = findings (printed one per line), 2 = usage error.
@@ -437,6 +438,21 @@ function bootstrapPm(opts) {
   return { errors, notes, pm: pmDir };
 }
 
+// Is a repo ready for the PM agent to read, or to receive its epic branch? Lines start with BLOCK:. Files the framework's
+// hooks write themselves (reports/hooks-log/) never count as uncommitted work. Uncommitted PM files under .aire-pm/ do:
+// they must be committed first.
+const HOOK_NOISE = /^(reports\/hooks-log\/)/;
+function repoReady(dir, base) {
+  const out = [];
+  if (!fs.existsSync(dir) || !isGitRepo(dir)) return [`BLOCK: ${dir} is not a git repository`];
+  const want = base || ['main', 'master', 'develop'].find((b) => head2(dir, b)) || 'main';
+  const have = gitOut(dir, 'rev-parse', '--abbrev-ref', 'HEAD');
+  if (have !== want) out.push(`BLOCK: on branch ${have}, not the base branch ${want} (git -C ${dir} checkout ${want})`);
+  const files = gitOut(dir, 'status', '--porcelain', '--untracked-files=all').split('\n').filter(Boolean).map((l) => l.replace(/^\s*\S+\s+/, '').replace(/^"|"$/g, '')).filter((f) => !HOOK_NOISE.test(f));
+  if (files.length) out.push(`BLOCK: ${files.length} uncommitted file(s): ${files.slice(0, 5).join(', ')}${files.length > 5 ? ', ...' : ''}`);
+  return out;
+}
+
 // Root reverse-engineering docs ("deep dive") per repo. A repo has them when spec/plans/ or
 // aire-archives/local-re/spec/plans/ holds every file in DEEP_DIVE_FILES. The docs are read from the repo's
 // working tree, so they must be committed on the branch the repo is on.
@@ -482,7 +498,7 @@ function scan(dir) {
   for (const r of repos) {
     const exists = fs.existsSync(r.dir);
     const dd = exists ? deepDiveOf(r.dir) : { state: 'unreachable' };
-    const dirty = exists ? gitOut(r.dir, 'status', '--porcelain').split('\n').filter((l) => l && !/\s\.aire-pm\//.test(l)).length : 0;
+    const dirty = exists ? gitOut(r.dir, 'status', '--porcelain', '--untracked-files=all').split('\n').filter((l) => l && !HOOK_NOISE.test(l.replace(/^\s*\S+\s+/, ''))).length : 0;
     out.repos.push({ name: r.name, dir: r.dir, exists, branch: exists ? gitOut(r.dir, 'rev-parse', '--abbrev-ref', 'HEAD') : '', dirtyFiles: dirty, deepDive: dd.state,
       refCopy: exists && fs.existsSync(path.join(r.dir, 'spec', 'plans', 'cross-repo', 'INDEX.md')) });
   }
@@ -529,7 +545,7 @@ function scanText(sc) {
   return lines.join('\n');
 }
 
-module.exports = { locatePm, bootstrapPm, deepDives, deepDiveOf, scan, scanText, DEEP_DIVE_FILES, manifestCheck, e2eOrder, e2ePins, journeys, epicStatus, checkPm, checkSlice, stamps, ledgerGaps, pullCheck, parseStories, multiRepo, parseStampsTable };
+module.exports = { repoReady, locatePm, bootstrapPm, deepDives, deepDiveOf, scan, scanText, DEEP_DIVE_FILES, manifestCheck, e2eOrder, e2ePins, journeys, epicStatus, checkPm, checkSlice, stamps, ledgerGaps, pullCheck, parseStories, multiRepo, parseStampsTable };
 
 if (require.main === module) {
   const [cmd, dir, flag, flag2] = process.argv.slice(2);
@@ -547,6 +563,7 @@ if (require.main === module) {
     process.exit(r.errors.length ? 1 : 0);
   }
   if (cmd === 'scan') { const sc = scan(dir || '.'); console.log(flag === '--json' ? JSON.stringify(sc, null, 2) : scanText(sc)); process.exit(0); }
+  if (cmd === 'repo-ready') { const r = repoReady(path.resolve(dir || '.'), flag); for (const l of r) console.log(l); process.exit(r.length ? 1 : 0); }
   if (cmd === 'locate-pm') { const p = locatePm(dir || '.'); if (p) console.log(p); process.exit(p ? 0 : 1); }
   if (!cmd || !dir) { console.error('usage: multi-repo.js check-pm|check-slice|stamps|ledger-gaps <root> [--json]'); process.exit(2); }
   const root = path.resolve(dir);

@@ -61,7 +61,9 @@ Create it with `bootstrap-pm`. Show the resulting table.
 ### Stage 2: `deep-dive:<repo>` — one stage per repo that has none
 Explain: "A deep dive is a set of documents describing what a repo does: its endpoints, code layout, components,
 dependencies and technology. The cross-repo reference doc is built from them, so each repo needs one first."
-Check the repo is on its base branch and has no uncommitted work (otherwise say how to fix it and wait).
+Check the repo with `repo-ready <repo> <base>`: it must be on its base branch with no uncommitted work (hook logs under
+`reports/hooks-log/` do not count). If it blocks, say exactly what, ask what to do with the question tool, and wait.
+Never move, stash, delete or commit the user's files yourself to get past it.
 - **The repo you are in**: ask with the question tool "Run its deep dive now?": "Yes, run it here (Recommended)" / "No, I will do it myself". For A,
   read `.claude/skills/reverse-engineering-root/SKILL.md` and follow it completely for this repo.
 - **Another repo**: ask the same question. For yes, start a sub-agent (the Agent tool) with a self-contained brief:
@@ -88,9 +90,11 @@ when the [REF] pull request is merged." List each repo's branch and pull request
 `git -C <repo> pull --ff-only` when it has a remote, run `scan` again.
 
 ### Stage 4: `plan` — plan the epic across the repos
-Say: "Now we plan the actual work. Tell me what you want to build, in a few sentences, and which repos are involved
-if you know." Then read `aire-workflow/agents/pm-agent.md` and follow its Steps 1 to 6 (skip Steps 0 and 0.5 and
-its opening plan). Its planning questions, the GATE 1 approval and the hand-over are yours to relay one at a time.
+Say: "Now we plan the actual work. I need to know what problem you want to solve; the epic and its stories are built
+from that." Then read `aire-workflow/agents/pm-agent.md` and follow its Steps 1 to 6 (skip Steps 0 and 0.5 and its
+opening plan). Step 1.5 there asks the user for the problem statement (typed description, attached files or
+URLs, or a tracker ticket). Never propose or choose the epic yourself, and never skip Step 1.5 because the
+code "suggests" something. Its planning questions, the GATE 1 approval and the hand-over are yours to relay one at a time.
 
 ## Step 4: Close the guided run
 Three blocks (`common/multi-repo.md` Section 9): **What I did** (stages completed this run, in order),

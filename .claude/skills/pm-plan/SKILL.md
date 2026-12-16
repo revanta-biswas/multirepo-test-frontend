@@ -7,7 +7,7 @@ description: >
 when_to_use: >
   Trigger when the user says: "pm-plan", "plan this epic across repos", "slice the epic by repo",
   "fan out the epic to the repos", "PM plan for multiple repos".
-allowed-tools: Read Grep Glob Bash Write Edit AskUserQuestion
+allowed-tools: Read Grep Glob Bash Write Edit AskUserQuestion WebFetch
 ---
 
 # PM Plan — One Epic, Several Repos
