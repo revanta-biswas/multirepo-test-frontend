@@ -5,21 +5,34 @@ ONCE, in the PM workspace, slice it into one story set per repo, create the stor
 hand each repo a ready epic cycle. After that every repo runs ordinary AIRE (`dev-implement`, test plans,
 archive). Identity model: `common/multi-repo.md`.
 
-**When this runs**: `/pm-plan`, in the PM workspace (a folder that is not a code repo), after
-`/cross-repo-reference` has produced `spec/plans/cross-repo/` for the repos involved. Never in a code repo.
+**When this runs**: `/pm-plan`, typed in the PM workspace or in ANY of the project's repos, after
+`/cross-repo-reference` has produced `spec/plans/cross-repo/` for the repos involved. The planning work always
+happens in the PM workspace (a folder that is not a code repo); Step 0.5 finds or creates it. PM files are
+never written into a code repo, except each repo's own slice in Step 5.
 
 ## Step 0: Load the rules
 `common/multi-repo.md`, `common/planning-and-design-flow.md` (the planning stages you run:
 Tracker Selection, Requirements Analysis, User Stories), `planning/user-stories.md`,
 `common/tracker-sync.md`, `common/branching-strategy.md` Sections 1–2, `common/audit-logging.md`,
-`common/content-validation.md`.
+`common/content-validation.md`. Also `common/multi-repo.md` Sections 8 and 9 (where to run, how to talk to the user).
+
+**Open with the plan** (Section 9). Say, in plain words: "I will plan one epic across your repos: 1 make sure every
+repo's docs are ready, 2 plan the epic once (requirements and stories, one story per repo), 3 check the plan with a
+script, 4 create the stories in your tracker, 5 give each repo its own slice on its own epic branch, 6 tell you what
+to do next in each repo. You approve the whole story set once, at step 2; nothing is sent to a repo before that."
+
+## Step 0.5: Where am I
+Follow `common/multi-repo.md` Section 8. Say which PM workspace is in use and whether it was found or just created.
 
 ## Step 1: Preconditions
 1. The PM workspace has `## Multi-Repo` with `Role: pm`, an `Epic ID` and a repo table. If not, create it
    from the user's answers (repo name, path, remote, role, base branch) — one question block, `[Answer]:` format.
-2. `node aire-workflow/hooks/multi-repo.js stamps .` shows every repo `current`. A `behind` repo → tell the
+2. **Every repo has its deep dive**: `node aire-workflow/hooks/multi-repo.js deep-dives .` prints `present` for each.
+   `missing` -> STOP and tell the user, per repo, to `cd` there, start `claude`, run `/reverse-engineering-root`,
+   commit, then run `/pm-plan` again.
+3. `node aire-workflow/hooks/multi-repo.js stamps .` shows every repo `current`. A `behind` repo → tell the
    user to run `/cross-repo-reference` first; do not plan on a stale doc. `unknown` → ask for the path.
-3. Every repo path is a clean git repository on its base branch (`git status --porcelain` empty,
+4. Every repo path is a clean git repository on its base branch (`git status --porcelain` empty,
    `git rev-parse --abbrev-ref HEAD` = base). Otherwise list the repos and STOP.
 
 The PM workspace's own `aire-state.md` also needs, for the document checker: `## Branching` with
@@ -27,6 +40,13 @@ The PM workspace's own `aire-state.md` also needs, for the document checker: `##
 the checker expect design-stage documents there), and a `## Story Tracker` of the whole story set.
 
 ## Step 2: Plan once, in the PM workspace
+0. **Read before slicing.** Read the reference doc (`spec/plans/cross-repo/INDEX.md` and each `<repo>.md`) for what
+   the repos offer and use across repo lines, AND each repo's own deep dive (the folder `deep-dives .` printed:
+   `code-structure.md`, `component-inventory.md`, `technology-stack.md`, `dependencies.md`, `api-documentation.md`)
+   for what is inside the repo. Tell the user what you read. Write what you learned into the PM workspace's
+   `spec/plans/repo-context.md`, one `## <repo>` section per repo: where a change of this epic would land (modules
+   and files), the patterns, libraries and test layout to follow, and anything fragile to avoid. Every line names
+   its source file. Use it to decide which repo owns each piece of work and to make acceptance criteria concrete.
 Run Tracker Selection and Parent Epic Capture, then Requirements Analysis and User Stories exactly as
 the single-repo flow does (same question files, same approval gates), with these additions:
 1. Requirements are written once, for the whole epic, in the PM workspace's `spec/plans/requirements.md`.
@@ -64,6 +84,7 @@ For each repo with at least one story (clean tree, base branch, up to date):
      plus `spec/plans/personas.md` and `spec/spec-generation/story-generation.md` for them,
    - `spec/plans/dependency-graph.yml` for those stories (`requires` among them only),
    - `spec/plans/cross-repo/` (the reference doc copy),
+   - `spec/plans/repo-context.md` holding only this repo's `## <repo>` section from the PM workspace's file,
    - `runtime-artifacts/aire-state.md` with every standard section the single-repo flow writes by User Stories
      and Dependency Graph (Project Information, Workspace State, Stage Progress with those stages ticked,
      Context Project, Extension Configuration, Branching), `## Tracker` copied from the PM
@@ -82,13 +103,27 @@ For each repo with at least one story (clean tree, base branch, up to date):
    continue. Re-running `/pm-plan` for the epic resumes only the repos not yet done.
 
 ## Step 6: Hand over
-List each repo with its epic branch and its story IDs, and tell the developer for each: open that repo,
-run its design stages, then `dev-implement`. Record the hand-over in the PM audit and in the PM
-workspace's `## Multi-Repo` table (add a `Branch` column value per repo).
+List each repo with its epic branch and its story IDs. Record the hand-over in the PM audit and in the PM
+workspace's `## Multi-Repo` table (add a `Branch` column value per repo). Final message in the three blocks of
+`common/multi-repo.md` Section 9:
+- **What I did**: documents read, stories made (count per repo), checks that passed, tracker items created.
+- **What changed and where**: a table, one row per repo: epic branch, story IDs, pushed or not. Plus the PM
+  folder's files (`requirements.md`, `stories.md`, `repo-context.md`).
+- **Next step**, one numbered list per repo, in the order the work should happen (providers before consumers;
+  a story with `External Requires ... (interface)` can start once the provider's reference doc is current):
+  1. `cd <repo path>`, start `claude`.
+  2. Continue the epic cycle there: the repo already has its stories, so the remaining design stages (workflow
+     planning, architecture, test plans) run in that repo. Type `Using AIRE` and say you are continuing epic `<id>`.
+  3. When the design is approved, in a NEW session type `dev-implement` to build one story.
+  4. After a story's pull request merges, run `/cross-repo-stitch` (any repo) so other repos see the change.
+  Then say how to check progress at any time: `/pm-status`.
 
 ## Status mode — `/pm-status` (Epic lifecycle across repos)
 
 Runs in the PM workspace at any time; read-only except for the Epic transitions below.
+0. Follow `common/multi-repo.md` Section 8 to find the PM workspace; if there is none and the user did not
+   start in one, say so and point to `/cross-repo-reference`. Open with a one-line plan (what you will read, what
+   you may change: only the Parent Epic, and only with approval).
 1. `node aire-workflow/hooks/multi-repo.js epic-status .` prints each repo's state (`not-started`,
    `in-development`, `ready-for-testing`, `archived`, `unreachable`) and the overall state. `unreachable`
    repos are listed with their path; the overall state is `unknown` until they are fixed. Never guess.
@@ -99,3 +134,5 @@ Runs in the PM workspace at any time; read-only except for the Epic transitions 
    (`gh pr list --state open --search "<epic-id>"` in each remote). Any open → report them and do NOT move
    the Epic. None → offer, confirm-first, to move the Parent Epic to Ready for Testing; verify and log.
 5. Report: one table (repo, state, stories done / total, open PRs), the overall state, ledger gaps, the next action.
+   Close with the three blocks of Section 9; **Next step** names the exact repo to open and what to type
+   (for example: `backend still has 2 stories open: cd ../backend, start claude, type dev-implement`).

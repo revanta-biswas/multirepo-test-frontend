@@ -5,7 +5,8 @@ without Atlas. Atlas would hold a knowledge graph linking the repos; you build i
 **cross-repo reference doc**, written once from every repo's own deep dive, verified against the code,
 and kept in every repo. Identity model and field names: `common/multi-repo.md`.
 
-**When this runs**: typed by the user as `/cross-repo-reference`, from the PM workspace or any folder,
+**When this runs**: typed by the user as `/cross-repo-reference`, from the PM workspace or from ANY of the
+project's repos (Step 0.5 finds or creates the PM workspace),
 (1) once at the start of a multi-repo project, and (2) again when a repo's interfaces changed outside a
 normal stitch. After every shipped epic the refresh is `agents/cross-repo-stitch-agent.md`, not this agent.
 It never edits a repo's code. It writes only the reference doc, and only through the paths below.
@@ -39,8 +40,18 @@ stamped commit:
 `## Shared Data Shapes`, `## Shared Settings and Libraries`. An empty section says `none`.
 
 ## Step 0: Load the rules
-`common/multi-repo.md`, `planning/reverse-engineering.md` (Accuracy Rules apply unchanged),
-`common/content-validation.md`, `common/audit-logging.md`.
+`common/multi-repo.md` (Sections 8 and 9 are mandatory: where to run, how to talk to the user),
+`planning/reverse-engineering.md` (Accuracy Rules apply unchanged), `common/content-validation.md`,
+`common/audit-logging.md`.
+
+**Open with the plan** (`common/multi-repo.md` Section 9). Say, in plain words: "I will build one shared
+description of what each of your repos offers and uses, check it against the real code, show it to you, and only
+after you approve put a copy into each repo. Steps: 1 find the repos, 2 read each repo's deep dive and the code,
+3 write the doc and show you a summary, 4 put a copy in each repo (one pull request each), 5 wrap up. Your repos
+are only read until you approve at step 3."
+
+## Step 0.5: Where am I
+Follow `common/multi-repo.md` Section 8. Afterwards say which PM workspace is in use and whether it was found or just created.
 
 ## Step 1: Repos and access
 1. Read the repo list from `## Multi-Repo` in `runtime-artifacts/aire-state.md` (PM workspace). Anywhere
@@ -50,6 +61,10 @@ stamped commit:
    stamp commit is HEAD — say so in the closing message.
 3. A repo with no root reverse-engineering doc set (`spec/plans/` or `aire-archives/local-re/spec/plans/`)
    is reported, and the user is told to run `/reverse-engineering-root` in it first. Do not guess its shape.
+   Check them all at once: `node aire-workflow/hooks/multi-repo.js deep-dives .` (run in the PM workspace) prints
+   `<repo>: present` or `<repo>: missing`. Any `missing` or `unreachable` repo -> STOP with the fix spelled out:
+   "<repo> has no deep dive yet. Fix: cd <its path>, start claude, type /reverse-engineering-root, approve, then
+   commit what it wrote (git add -A && git commit). Then run /cross-repo-reference again."
 
 ## Step 2: Read each deep dive, then the code
 1. Read each repo's RE docs for its offers and dependencies.
@@ -75,4 +90,12 @@ Stamps are the commits read in Step 1, identical in every copy.
 
 ## Step 5: Log and finish
 Audit every step in the PM workspace's `runtime-artifacts/audit.md` (with `Epic ID` and `Repo: pm`).
-Final message: the repos read, each stamp, the PRs raised or skipped, the open questions.
+Final message in the three blocks of `common/multi-repo.md` Section 9:
+- **What I did**: repos read, interfaces found per repo, drift between the deep dives and the code, open questions.
+- **What changed and where**: the PM folder's `spec/plans/cross-repo/`, and per repo the branch and pull request
+  (or why it was skipped), with each repo's stamp commit.
+- **Next step**, in this order:
+  1. Merge the `[REF]` pull request in each repo (the reference doc must be on every repo's base branch, because
+     `dev-implement` reads it there). Merging it does not make a repo "behind".
+  2. Check: `cd <pm-folder> && node aire-workflow/hooks/multi-repo.js stamps .` prints nothing.
+  3. Plan the epic: open any of the repos (or the PM folder), start `claude`, type `/pm-plan`.

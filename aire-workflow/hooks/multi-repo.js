@@ -13,6 +13,9 @@
 //   node multi-repo.js epic-status <pm-root>     JSON: per-repo state and the overall Epic state
 //   node multi-repo.js ledger-gaps <pm-root>     epics shipped in a repo with no cross-repo stitch row
 //   node multi-repo.js pull-check <docs-root> <story-id> [repo-root]   BLOCK:/WARN: lines before a story starts (exit 1 on BLOCK)
+//   node multi-repo.js locate-pm <dir>           print the PM workspace for this folder (itself, its PM Workspace, or a sibling); exit 1 if none
+//   node multi-repo.js bootstrap-pm <pm-dir> --epic <id> --repo <name>=<path> [--repo ...] [--from <aire-repo>]   create (or extend) a PM workspace
+//   node multi-repo.js deep-dives <pm-root>      each repo's root reverse-engineering docs: present or missing (exit 1 if any repo lacks them)
 //
 // Exit 0 = clean, 1 = findings (printed one per line), 2 = usage error.
 
@@ -137,6 +140,10 @@ function parseStampsTable(text) {
 }
 const head = (dir) => { try { return execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch (_) { return ''; } };
 
+// Tip of a repo's base branch: the local branch, else origin's. '' when neither exists (caller falls back to HEAD).
+const baseTip = (dir, base) => (base ? head2(dir, base) || head2(dir, 'origin/' + base) : '');
+const head2 = (dir, ref) => { try { return execFileSync('git', ['-C', dir, 'rev-parse', '--verify', '-q', ref + '^{commit}'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch (_) { return ''; } };
+
 // True when every commit after `stamp` up to `cur` changed only the reference doc itself. Merging a [REF] pull
 // request adds such a commit, so a stamp can never equal HEAD after it; those commits do not make the doc stale.
 function onlyRefDocSince(dir, stamp, cur) {
@@ -156,12 +163,15 @@ function stamps(root, repoPaths, base) {
   const mr = multiRepo(root);
   const from = path.resolve(base || root);
   const paths = { ...(repoPaths || {}) };
-  if (mr) for (const r of mr.repos) if (r.path && !paths[r.name]) paths[r.name] = path.resolve(from, r.path);
+  const bases = {};
+  if (mr) for (const r of mr.repos) { if (r.base && /^[\w./-]+$/.test(r.base)) bases[r.name] = r.base; if (r.path && !paths[r.name]) paths[r.name] = path.resolve(from, r.path); }
   return parseStampsTable(idx).map((s) => {
     let dir = paths[s.repo];
     if (!dir) { const sib = path.resolve(from, '..', s.repo); if (fs.existsSync(sib)) dir = sib; }
     if (!dir) return { repo: s.repo, state: 'unknown', stamp: s.commit, detail: 'no path known for this repo' };
-    const cur = head(dir);
+    // Merged code is what the doc describes: compare with the repo's base branch, not with whatever branch
+    // (an epic or story branch with unmerged work) happens to be checked out. Falls back to HEAD.
+    const cur = baseTip(dir, bases[s.repo]) || head(dir);
     if (!cur) return { repo: s.repo, state: 'unknown', stamp: s.commit, detail: `cannot read HEAD of ${dir}` };
     const behind = !(cur === s.commit || cur.startsWith(s.commit) || s.commit.startsWith(cur)) && !onlyRefDocSince(dir, s.commit, cur);
     return { repo: s.repo, state: behind ? 'behind' : 'current', stamp: s.commit, head: cur };
@@ -316,10 +326,137 @@ function journeys(root, changed) {
     .filter((j) => !changed || !changed.length || j.repos.some((x) => changed.includes(x)));
 }
 
-module.exports = { manifestCheck, e2eOrder, e2ePins, journeys, epicStatus, checkPm, checkSlice, stamps, ledgerGaps, pullCheck, parseStories, multiRepo, parseStampsTable };
+// ---------------------------------------------------------------------------------------------------------
+// Working from any repo: find or create the PM workspace.
+// ---------------------------------------------------------------------------------------------------------
+
+const isGitRepo = (dir) => { try { execFileSync('git', ['-C', dir, 'rev-parse', '--git-dir'], { stdio: ['ignore', 'pipe', 'ignore'] }); return true; } catch (_) { return false; } };
+const gitOut = (dir, ...a) => { try { return execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch (_) { return ''; } };
+const isPm = (dir) => { const m = multiRepo(dir); return !!(m && m.role === 'pm'); };
+
+// The PM workspace that goes with `dir`: itself when it is one; the path in its own `PM Workspace` line; or a
+// sibling folder that is one. Returns an absolute path or ''.
+function locatePm(dir) {
+  const root = path.resolve(dir);
+  const mr = multiRepo(root);
+  if (mr && mr.role === 'pm') return root;
+  if (mr && mr.pm && !/^[a-z]+:\/\/|^git@/.test(mr.pm)) { const p = path.resolve(root, mr.pm); if (isPm(p)) return p; }
+  const parent = path.dirname(root);
+  let names = [];
+  try { names = fs.readdirSync(parent).sort(); } catch (_) { /* unreadable parent */ }
+  for (const n of names) { const p = path.join(parent, n); if (p !== root && fs.existsSync(path.join(p, 'runtime-artifacts', 'aire-state.md')) && isPm(p)) return p; }
+  return '';
+}
+
+function frameworkVersion(from) {
+  const m = /\*\*AIRE Framework Version:\s*([0-9][0-9.]*)\*\*/.exec(read(path.join(from, 'CLAUDE.md')));
+  return m ? m[1] : '';
+}
+
+// Create a PM workspace (or add repos to an existing one). Returns { errors: [], notes: [], pm }.
+// Every repo needs a name and a path; remote and base branch are read from the repo itself, role defaults to "repo".
+function bootstrapPm(opts) {
+  const errors = []; const notes = [];
+  const pmDir = path.resolve(opts.pmDir || '');
+  const from = path.resolve(opts.from || process.cwd());
+  if (!opts.pmDir) errors.push('no PM folder given');
+  if (!opts.epic || !/^[A-Za-z0-9._-]+$/.test(opts.epic)) errors.push('--epic must be a short ID such as EPIC-7 (letters, digits, . _ -)');
+  const repos = [];
+  for (const r of opts.repos || []) {
+    const abs = path.resolve(r.path || '');
+    if (!NAME.test(r.name || '')) { errors.push(`repo name "${r.name}" must be lowercase letters, digits and dashes`); continue; }
+    if (!fs.existsSync(abs)) { errors.push(`${r.name}: path ${abs} does not exist`); continue; }
+    if (!isGitRepo(abs)) { errors.push(`${r.name}: ${abs} is not a git repository`); continue; }
+    if (abs === pmDir || pmDir.startsWith(abs + path.sep)) { errors.push(`${r.name}: the PM folder must not be inside a code repo`); continue; }
+    const remote = r.remote || gitOut(abs, 'remote', 'get-url', 'origin') || 'none';
+    const base = r.base || gitOut(abs, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD').replace(/^origin\//, '') || gitOut(abs, 'rev-parse', '--abbrev-ref', 'HEAD') || 'main';
+    let rel = path.relative(pmDir, abs) || '.'; if (!rel.startsWith('.')) rel = './' + rel;
+    repos.push({ name: r.name, path: rel.split(path.sep).join('/'), remote, role: r.role || 'repo', base });
+  }
+  if (new Set(repos.map((r) => r.name)).size !== repos.length) errors.push('a repo name is given twice');
+  if (!repos.length && !errors.length) errors.push('give at least one --repo <name>=<path>');
+  if (errors.length) return { errors, notes, pm: pmDir };
+
+  const rowOf = (r) => `| ${r.name} | ${r.path} | ${r.remote} | ${r.role} | ${r.base} |`;
+  const statePath = path.join(pmDir, 'runtime-artifacts', 'aire-state.md');
+  const existing = read(statePath);
+  if (existing && multiRepo(pmDir)) {
+    const mr = multiRepo(pmDir);
+    if (mr.role !== 'pm') return { errors: [`${pmDir} already has a Multi-Repo section with Role ${mr.role}, not pm`], notes, pm: pmDir };
+    const add = repos.filter((r) => !mr.repos.some((x) => x.name === r.name));
+    if (!add.length) { notes.push(`PM workspace ${pmDir} already lists every repo; nothing changed`); return { errors, notes, pm: pmDir }; }
+    const lines = existing.split(/\r?\n/);
+    let last = -1; let inSec = false;
+    lines.forEach((l, i) => { if (/^##\s+Multi-Repo\s*$/.test(l)) inSec = true; else if (/^##\s/.test(l)) inSec = false; if (inSec && /^\s*\|/.test(l)) last = i; });
+    if (last < 0) return { errors: ['the existing ## Multi-Repo section has no repo table to extend'], notes, pm: pmDir };
+    lines.splice(last + 1, 0, ...add.map(rowOf));
+    fs.writeFileSync(statePath, lines.join('\n'));
+    notes.push(`added ${add.map((r) => r.name).join(', ')} to the existing PM workspace ${pmDir}`);
+  } else {
+    if (fs.existsSync(pmDir) && fs.readdirSync(pmDir).some((n) => n !== '.git')) return { errors: [`${pmDir} exists and is not empty; pick a new folder name or an empty folder`], notes, pm: pmDir };
+    if (!fs.existsSync(path.join(from, 'aire-workflow', 'hooks', 'multi-repo.js'))) return { errors: [`${from} does not hold the AIRE framework (aire-workflow/hooks/multi-repo.js); pass --from <an AIRE repo>`], notes, pm: pmDir };
+    fs.mkdirSync(pmDir, { recursive: true });
+    if (!isGitRepo(pmDir)) execFileSync('git', ['init', '-q', '-b', 'main', pmDir]);
+    for (const item of ['aire-workflow', '.claude/skills', '.claude/settings.json', 'CLAUDE.md', '.gitattributes', '.aire-version']) {
+      const src = path.join(from, item);
+      if (fs.existsSync(src)) { fs.mkdirSync(path.dirname(path.join(pmDir, item)), { recursive: true }); fs.cpSync(src, path.join(pmDir, item), { recursive: true }); }
+    }
+    fs.mkdirSync(path.dirname(statePath), { recursive: true });
+    fs.writeFileSync(statePath, [
+      '# AIRE State', '', '## Project Information', `- Project: ${path.basename(pmDir)} (PM workspace)`, '- Type: multi-repo PM workspace, no code', '',
+      '## Branching', '- Base Branch: main', '', '## Multi-Repo', '- Role: pm', `- Epic ID: ${opts.epic}`, '',
+      '| Repo | Path | Remote | Role | Base Branch |', '|------|------|--------|------|-------------|', ...repos.map(rowOf), '',
+    ].join('\n'));
+    if (!read(path.join(pmDir, 'runtime-artifacts', 'audit.md'))) fs.writeFileSync(path.join(pmDir, 'runtime-artifacts', 'audit.md'), '# Audit Log\n');
+    notes.push(`created PM workspace ${pmDir}`);
+  }
+  const v = frameworkVersion(from) || frameworkVersion(pmDir);
+  try {
+    execFileSync('git', ['-C', pmDir, 'add', '-A'], { stdio: 'ignore' });
+    const msg = 'Set up PM workspace for ' + opts.epic + (v ? '\n\nAIRE-Version: ' + v : '');
+    execFileSync('git', ['-C', pmDir, 'commit', '-q', '-m', msg], { stdio: ['ignore', 'pipe', 'pipe'] });
+    notes.push('committed on main');
+  } catch (e) { notes.push('files written but not committed (' + String(e.stderr || e.message).trim().split('\n')[0] + '); commit them yourself'); }
+  return { errors, notes, pm: pmDir };
+}
+
+// Root reverse-engineering docs ("deep dive") per repo. A repo has them when spec/plans/ or
+// aire-archives/local-re/spec/plans/ holds every file in DEEP_DIVE_FILES. The docs are read from the repo's
+// working tree, so they must be committed on the branch the repo is on.
+const DEEP_DIVE_FILES = ['api-documentation.md', 'code-structure.md', 'component-inventory.md', 'dependencies.md', 'technology-stack.md'];
+function deepDives(root) {
+  const mr = multiRepo(root);
+  if (!mr) return [{ repo: '*', state: 'missing', detail: 'no ## Multi-Repo section' }];
+  return mr.repos.map((r) => {
+    let dir = path.resolve(root, r.path || '');
+    if (!fs.existsSync(dir)) { const sib = path.resolve(root, '..', r.name); if (fs.existsSync(sib)) dir = sib; }
+    if (!fs.existsSync(dir)) return { repo: r.name, state: 'unreachable', detail: `${r.path} not found`, dir };
+    for (const rel of ['spec/plans', 'aire-archives/local-re/spec/plans']) {
+      const have = DEEP_DIVE_FILES.filter((f) => fs.existsSync(path.join(dir, rel, f)));
+      if (have.length === DEEP_DIVE_FILES.length) return { repo: r.name, state: 'present', dir, docs: path.join(dir, rel), files: have };
+    }
+    return { repo: r.name, state: 'missing', dir, detail: 'run /reverse-engineering-root in this repo first' };
+  });
+}
+
+module.exports = { locatePm, bootstrapPm, deepDives, DEEP_DIVE_FILES, manifestCheck, e2eOrder, e2ePins, journeys, epicStatus, checkPm, checkSlice, stamps, ledgerGaps, pullCheck, parseStories, multiRepo, parseStampsTable };
 
 if (require.main === module) {
   const [cmd, dir, flag, flag2] = process.argv.slice(2);
+  if (cmd === 'bootstrap-pm') {
+    const a = process.argv.slice(3); const o = { pmDir: a[0], repos: [] };
+    for (let i = 1; i < a.length; i++) {
+      if (a[i] === '--epic') o.epic = a[++i];
+      else if (a[i] === '--from') o.from = a[++i];
+      else if (a[i] === '--repo') { const m = /^([^=]+)=(.+)$/.exec(a[++i] || ''); if (m) o.repos.push({ name: m[1], path: m[2] }); else { console.error('--repo needs <name>=<path>'); process.exit(2); } }
+    }
+    const r = bootstrapPm(o);
+    for (const n of r.notes) console.log(n);
+    for (const e of r.errors) console.error('error: ' + e);
+    if (!r.errors.length) console.log('PM workspace: ' + r.pm);
+    process.exit(r.errors.length ? 1 : 0);
+  }
+  if (cmd === 'locate-pm') { const p = locatePm(dir || '.'); if (p) console.log(p); process.exit(p ? 0 : 1); }
   if (!cmd || !dir) { console.error('usage: multi-repo.js check-pm|check-slice|stamps|ledger-gaps <root> [--json]'); process.exit(2); }
   const root = path.resolve(dir);
   let res;
@@ -330,6 +467,7 @@ if (require.main === module) {
   else if (cmd === 'journeys') { res = journeys(root, flag ? flag.split(',') : []).map((j) => j.journey + ' [' + j.repos.join(', ') + ']'); console.log(res.join('\n')); process.exit(0); }
   else if (cmd === 'epic-status') { const e = epicStatus(root); console.log(JSON.stringify(e, null, 2)); process.exit(e.error ? 2 : 0); }
   else if (cmd === 'ledger-gaps') res = ledgerGaps(root);
+  else if (cmd === 'deep-dives') { const d = deepDives(root); for (const x of d) console.log(`${x.repo}: ${x.state}${x.state === 'present' ? ' — ' + x.docs : x.detail ? ' — ' + x.detail : ''}`); process.exit(d.every((x) => x.state === 'present') ? 0 : 1); }
   else if (cmd === 'pull-check') { res = pullCheck(root, flag, null, flag2 && path.resolve(flag2)); for (const l of res) console.log(l); process.exit(res.some((l) => l.startsWith('BLOCK')) ? 1 : 0); }
   else if (cmd === 'stamps') {
     const s = stamps(root, null, (flag2 || (flag && flag !== '--json' ? flag : '')) ? path.resolve(flag2 || flag) : undefined);

@@ -61,6 +61,11 @@ or the Story ID (e.g. 1.2) if the tracker is Local:
   another repo's agreed interface and that repo's reference stamp is behind. Tell the user to run
   `/cross-repo-stitch` (or `/cross-repo-reference`), merge the resulting `[REF]` PR, and retype `dev-implement`.
   Log both outcomes in the fragment-less run audit as an auto decision.
+  **Say it plainly** (`common/multi-repo.md` Section 9): on a stop, state what was checked, why it stopped, the
+  fix and what to type next, for example: "Stopped: story 2.1 needs the backend's POST /invoices, but the shared
+  reference doc is older than the backend's latest code. Nothing was started or changed. Fix: in the backend repo
+  run /cross-repo-stitch, merge the [REF] pull request it opens, then come back here and type dev-implement."
+  On a pass, say so in one line ("Checked: story belongs to this repo, reference doc is current").
   Projects without `## Multi-Repo` skip this step.
 
 ## Step 4: Doability Gate (MANDATORY — live PR-merge check; `dev-implement` NEVER merges anything)

@@ -12,6 +12,8 @@ changed repos), and a **full regression** when every repo's stories of the cycle
 Identity model: `common/multi-repo.md`.
 
 ## Step 0: Load the rules
+Open with a short plan and close with the three blocks of `common/multi-repo.md` Section 9 (what ran, what
+passed or failed per journey and which repo is at fault, the exact next step).
 `common/multi-repo.md`, `common/audit-logging.md`, `common/tracker-sync.md` Sections 9–10,
 `extensions/security/baseline/security-baseline.md`, `extensions/testing/playwright-automation/playwright-automation.md`
 (host allow-list and forbidden constructs apply unchanged).

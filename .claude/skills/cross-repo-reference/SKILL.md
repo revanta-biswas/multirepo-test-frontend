@@ -3,7 +3,8 @@ name: cross-repo-reference
 description: >
   Builds the cross-repo reference doc for a multi-repo project without Atlas: reads every repo's deep
   dive, verifies shared interfaces against the code, writes spec/plans/cross-repo/ and raises one [REF]
-  pull request per repo.
+  pull request per repo. Run it from any repo or the PM workspace; it asks for the other repos' paths and
+  creates the PM workspace if there is none.
 when_to_use: >
   Trigger when the user says: "cross-repo-reference", "build the cross-repo reference",
   "reference doc for all repos", "link the repos without Atlas", "refresh the cross-repo reference".
