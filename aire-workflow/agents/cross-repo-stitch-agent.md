@@ -29,7 +29,7 @@ reference doc; tell the user to run `/cross-repo-reference` first.
 
 ## Step 1: Preconditions
 1. Ask which repo shipped and which epic (default: the repo whose latest `aire-archives/epics/` folder has no
-   ledger row: `node aire-workflow/hooks/multi-repo.js ledger-gaps .`). Announce the choice.
+   ledger row: `node aire-workflow/hooks/multi-repo.js ledger-gaps <pm-root>`). Announce the choice.
 2. The shipping repo is on its base branch, up to date, clean, and `git log` shows the epic's merge.
    Its deep dive was refreshed (`aire-archives/local-re/stitch-ledger.md` has a row for the epic). If not,
    STOP and tell the user to run `/stitch-delta-local` in that repo first.

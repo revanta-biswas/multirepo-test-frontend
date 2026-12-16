@@ -8,7 +8,7 @@ before; nothing here is loaded or enforced for it.
 
 | Role | What it is | Holds |
 |---|---|---|
-| `pm` | A folder that is not a code repo (created by `bootstrap-pm` the first time a PM skill runs from a repo) | The epic's requirements, the full story set (every story with a `Repo`), the cross-repo reference doc. Never code. |
+| `pm` | A folder with no code of its own: a separate folder, or `.aire-pm/` inside one repo (created by `bootstrap-pm` the first time a PM skill runs) | The epic's requirements, the full story set (every story with a `Repo`), the cross-repo reference doc. Never code. |
 | `repo` | An ordinary AIRE repo | Its own epic cycle: only ITS stories in `## Story Tracker`, its own specs, tests and PRs. Runs `dev-implement` unchanged. |
 
 ## 2. The `## Multi-Repo` state section
@@ -76,28 +76,36 @@ merged `[REF]` pull request itself). Any other change makes it `behind`.
 
 ## 8. Start from anywhere: find or create the PM workspace
 
-The PM skills (`/cross-repo-reference`, `/pm-plan`, `/cross-repo-stitch`, `/pm-status`) can be typed in ANY
-workspace: the PM folder, or any one of the repos. Their first step ("Step 0.5: Where am I") is:
+The PM skills (`/pm-multi`, `/cross-repo-reference`, `/pm-plan`, `/cross-repo-stitch`, `/pm-status`) can be typed in
+ANY workspace: a repo or the PM folder. Their first step ("Step 0.5: Where am I") is:
 
-1. `node aire-workflow/hooks/multi-repo.js locate-pm .` prints the PM workspace that goes with this folder
-   (this folder itself when it is one; the `PM Workspace` path in a repo's own state; or a sibling folder that is one).
-2. **Found, and it is this folder**: carry on.
-3. **Found, and it is another folder**: say so ("Using the PM workspace at <path>"). From now on run every
-   command as `cd <pm> && <command>` and give file tools absolute paths under it. The repo you started in is
-   only ever read (and, in the distribute steps, given one branch and one pull request).
-4. **Not found**: ask ONE question block, then create it:
-   - the name and local path of every other repo in the project (this repo is added for you; offer the sibling
-     folders of this repo as suggestions),
-   - the shared Epic ID (short, e.g. `EPIC-7`),
-   - where the PM folder goes (suggest `../<project>-pm`, a new folder next to the repos; never inside a repo).
-   Then run `node aire-workflow/hooks/multi-repo.js bootstrap-pm <pm-folder> --epic <id> --repo <name>=<path> ...`
-   (add `--from .` when the current folder is an AIRE repo). It creates the folder, installs the framework,
-   writes `## Multi-Repo` (the remote and base branch of each repo are read from the repo itself) and commits.
-   Show the user the resulting table and ask them to correct anything wrong before going on.
-5. A skill that finds no PM workspace and is not allowed to create one (`/pm-status`) says so and points to
-   `/cross-repo-reference` or `/pm-plan`.
+1. `node aire-workflow/hooks/multi-repo.js locate-pm .` prints the PM workspace that goes with this folder: this
+   folder itself, a `.aire-pm/` folder inside it, the `PM Workspace` path in its own state, or a sibling folder
+   (or a sibling repo's `.aire-pm/`) that is one.
+2. **Found**: say so ("Using the PM workspace at <path>") and call that path `<pm-root>` from now on. Run
+   scripts as `node aire-workflow/hooks/multi-repo.js <command> <pm-root>` from the folder you started in (every
+   workspace has the framework), give file tools absolute paths under `<pm-root>`, and read repos only.
+3. **Not found**: ask ONE question block, then create it:
+   - **Where should the PM files live?** (A) **inside one of your repos**, under `.aire-pm/`, committed on that
+     repo's base branch, so there is no extra repository to maintain (recommended; ask which repo, default the
+     one you started in), or (B) **a separate folder** (suggest `../<project>-pm`; it becomes its own git repo
+     and is not pushed anywhere unless the user adds a remote).
+   - the name and local path of every other repo (this repo is added for you; offer the sibling folders),
+   - the shared Epic ID (short, e.g. `EPIC-7`).
+   Then run `node aire-workflow/hooks/multi-repo.js bootstrap-pm <pm-root> --epic <id> --repo <name>=<path> ...`
+   where `<pm-root>` is `<chosen-repo>/.aire-pm` for (A) or the new folder for (B) (for (B) from a repo that has
+   the framework add `--from .`). It writes `## Multi-Repo` (each repo's remote and base branch are read from the
+   repo itself) and commits. For (A) the repo must be on its base branch and already have the framework. Show
+   the resulting table and let the user correct anything before going on.
+4. A skill that finds no PM workspace and may not create one (`/pm-status`) says so and points to `/pm-multi`.
 
-PM files never land in a code repo, whichever folder the user started in.
+**Committing PM files**: always `git -C <pm-root> add -A -- . ` then `git -C <pm-root> commit -m "<message>" -- .`
+(the `-- .` keeps a PM folder that lives inside a repo from committing anything else). Never push PM files
+without asking; for an `.aire-pm/` they sit on the home repo's base branch, so say which repo and branch.
+
+PM files never land anywhere except `<pm-root>`, whichever folder the user started in. A repo that holds
+`.aire-pm/` is still an ordinary repo: its own epic cycle, `spec/` and `runtime-artifacts/` are separate from it,
+and commits that touch only `.aire-pm/` do not make its reference-doc stamp stale.
 
 ## 9. Talking to the user (every multi-repo agent)
 

@@ -27,12 +27,12 @@ Follow `common/multi-repo.md` Section 8. Say which PM workspace is in use and wh
 ## Step 1: Preconditions
 1. The PM workspace has `## Multi-Repo` with `Role: pm`, an `Epic ID` and a repo table. If not, create it
    from the user's answers (repo name, path, remote, role, base branch) — one question block, `[Answer]:` format.
-2. **Every repo has its deep dive**: `node aire-workflow/hooks/multi-repo.js deep-dives .` prints `present` for each.
+2. **Every repo has its deep dive**: `node aire-workflow/hooks/multi-repo.js deep-dives <pm-root>` prints `present` for each.
    `missing` -> STOP and tell the user, per repo, to `cd` there, start `claude`, run `/reverse-engineering-root`,
    commit, then run `/pm-plan` again.
-3. `node aire-workflow/hooks/multi-repo.js stamps .` shows every repo `current`. A `behind` repo → tell the
+3. `node aire-workflow/hooks/multi-repo.js stamps <pm-root>` shows every repo `current`. A `behind` repo → tell the
    user to run `/cross-repo-reference` first; do not plan on a stale doc. `unknown` → ask for the path.
-4. Every repo path is a clean git repository on its base branch (`git status --porcelain` empty,
+4. Every repo path is a clean git repository on its base branch (the PM files of a PM workspace kept in a repo's `.aire-pm/` must be committed there first, with the commit rule in `common/multi-repo.md` Section 8) (`git status --porcelain` empty,
    `git rev-parse --abbrev-ref HEAD` = base). Otherwise list the repos and STOP.
 
 The PM workspace's own `aire-state.md` also needs, for the document checker: `## Branching` with
@@ -61,7 +61,7 @@ the single-repo flow does (same question files, same approval gates), with these
 5. GATE 1 is the single approval for the whole story set. Show the stories grouped by repo.
 
 ## Step 3: Validate before anything leaves the PM workspace
-Run `node aire-workflow/hooks/multi-repo.js check-pm .`. Fix every line it prints (bad Repo, unknown repo,
+Run `node aire-workflow/hooks/multi-repo.js check-pm <pm-root>`. Fix every line it prints (bad Repo, unknown repo,
 dangling or circular `External Requires`) and re-run until it prints nothing. A failing check blocks the
 fan-out; never edit the checker's output away.
 
@@ -124,10 +124,10 @@ Runs in the PM workspace at any time; read-only except for the Epic transitions 
 0. Follow `common/multi-repo.md` Section 8 to find the PM workspace; if there is none and the user did not
    start in one, say so and point to `/cross-repo-reference`. Open with a one-line plan (what you will read, what
    you may change: only the Parent Epic, and only with approval).
-1. `node aire-workflow/hooks/multi-repo.js epic-status .` prints each repo's state (`not-started`,
+1. `node aire-workflow/hooks/multi-repo.js epic-status <pm-root>` prints each repo's state (`not-started`,
    `in-development`, `ready-for-testing`, `archived`, `unreachable`) and the overall state. `unreachable`
    repos are listed with their path; the overall state is `unknown` until they are fixed. Never guess.
-2. Also run `node aire-workflow/hooks/multi-repo.js ledger-gaps .` and list any shipped epic with no stitch row.
+2. Also run `node aire-workflow/hooks/multi-repo.js ledger-gaps <pm-root>` and list any shipped epic with no stitch row.
 3. Overall `in-development` and the Parent Epic is not yet In Development (non-LOCAL): transition it
    automatically per `common/tracker-sync.md` Section 4, verify by re-fetch, announce, log.
 4. Overall `ready-for-testing`: check every repo for open `[STORY]`, `[BUG]` and `[ENH]` PRs for this Epic

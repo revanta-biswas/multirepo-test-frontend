@@ -61,7 +61,7 @@ Follow `common/multi-repo.md` Section 8. Afterwards say which PM workspace is in
    stamp commit is HEAD — say so in the closing message.
 3. A repo with no root reverse-engineering doc set (`spec/plans/` or `aire-archives/local-re/spec/plans/`)
    is reported, and the user is told to run `/reverse-engineering-root` in it first. Do not guess its shape.
-   Check them all at once: `node aire-workflow/hooks/multi-repo.js deep-dives .` (run in the PM workspace) prints
+   Check them all at once: `node aire-workflow/hooks/multi-repo.js deep-dives <pm-root>` prints
    `<repo>: present` or `<repo>: missing`. Any `missing` or `unreachable` repo -> STOP with the fix spelled out:
    "<repo> has no deep dive yet. Fix: cd <its path>, start claude, type /reverse-engineering-root, approve, then
    commit what it wrote (git add -A && git commit). Then run /cross-repo-reference again."
@@ -97,5 +97,5 @@ Final message in the three blocks of `common/multi-repo.md` Section 9:
 - **Next step**, in this order:
   1. Merge the `[REF]` pull request in each repo (the reference doc must be on every repo's base branch, because
      `dev-implement` reads it there). Merging it does not make a repo "behind".
-  2. Check: `cd <pm-folder> && node aire-workflow/hooks/multi-repo.js stamps .` prints nothing.
+  2. Check: `node aire-workflow/hooks/multi-repo.js stamps <pm-root>` prints nothing.
   3. Plan the epic: open any of the repos (or the PM folder), start `claude`, type `/pm-plan`.
