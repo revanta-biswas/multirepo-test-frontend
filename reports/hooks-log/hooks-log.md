@@ -8,3 +8,5 @@ Result: `PASS` · `BLOCKED` (PreToolUse: the write was refused) · `FAIL` (PostT
 |---|---|---|---|---|---|---|---|
 | 2026-12-16T10:10:41Z | d36c66fb | Stop | 11 changed since HEAD: runtime-artifacts/aire-state.md, runtime-artifacts/audit.md, spec/plans/api-documentation.md, spec/plans/atlas-deep-dive.md, spec/plans/business-overview.md, +6 more | workspace-detection, reverse-engineering | documents, stage markers | PASS | — |
 | 2026-12-16T10:12:27Z | d36c66fb | Stop | 11 changed since HEAD: runtime-artifacts/aire-state.md, runtime-artifacts/audit.md, spec/plans/api-documentation.md, spec/plans/atlas-deep-dive.md, spec/plans/business-overview.md, +6 more | workspace-detection, reverse-engineering | documents, stage markers | PASS | — |
+| 2026-12-16T10:37:01Z | b8c080ac | SessionStart startup | workspace | — | existing documents | PASS | — |
+| 2026-12-16T10:40:22Z | 370ef25a | SessionStart startup | workspace | — | existing documents | PASS | — |
