@@ -78,8 +78,8 @@ Follow `common/multi-repo.md` Section 8. Afterwards say which PM workspace is in
 ## Step 3: Write and review
 1. Write `INDEX.md` and one `<repo>.md` per repo into the PM workspace's `spec/plans/cross-repo/`.
 2. Show the PM a summary (repos, interfaces per repo, unmatched consumers, drift between the RE docs and
-   the code). Approval is a normal question (`common/question-format-guide.md`): Approve & Continue /
-   Request Changes. Apply changes, re-present, repeat.
+   the code). Approval is asked with the question tool (`common/multi-repo.md` Section 9 item 4): "Approve & Continue
+   (put the doc into each repo)" / "Request Changes" (the user types what to change in Other). Apply changes, re-present, repeat.
 
 ## Step 4: Distribute
 After approval, for each repo: branch `cross-repo-ref/<epic-id-or-date>` from its base branch, copy the

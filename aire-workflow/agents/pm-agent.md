@@ -26,7 +26,7 @@ Follow `common/multi-repo.md` Section 8. Say which PM workspace is in use and wh
 
 ## Step 1: Preconditions
 1. The PM workspace has `## Multi-Repo` with `Role: pm`, an `Epic ID` and a repo table. If not, create it
-   from the user's answers (repo name, path, remote, role, base branch) — one question block, `[Answer]:` format.
+   from the user's answers (repo name, path, remote, role, base branch) — one call of the question tool (`common/multi-repo.md` Section 9 item 4).
 2. **Every repo has its deep dive**: `node aire-workflow/hooks/multi-repo.js deep-dives <pm-root>` prints `present` for each.
    `missing` -> STOP and tell the user, per repo, to `cd` there, start `claude`, run `/reverse-engineering-root`,
    commit, then run `/pm-plan` again.
@@ -58,7 +58,8 @@ the single-repo flow does (same question files, same approval gates), with these
    `spec/plans/cross-repo/<provider>.md`, quoting its stamp commit. The provider story lists its consumers
    the same way, in a `**Consumed By**:` line.
 4. Story IDs are unique across the epic (`1.1 … N.M` over all repos), so `<repo>#<id>` is unambiguous.
-5. GATE 1 is the single approval for the whole story set. Show the stories grouped by repo.
+5. GATE 1 is the single approval for the whole story set. Show the stories grouped by repo, then ask for the
+   approval with the question tool ("Approve & Continue" / "Request Changes").
 
 ## Step 3: Validate before anything leaves the PM workspace
 Run `node aire-workflow/hooks/multi-repo.js check-pm <pm-root>`. Fix every line it prints (bad Repo, unknown repo,

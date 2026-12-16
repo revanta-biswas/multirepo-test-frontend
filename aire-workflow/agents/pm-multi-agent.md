@@ -41,23 +41,36 @@ the checklist in one line per item, then name the next stage. The user may answe
 current command, say exactly where things stand and that `/pm-multi` resumes there.
 
 ### Stage 1: `pm-home` — where the planning files live
-Follow `common/multi-repo.md` Section 8, step 3. Offer the choice: inside one of the repos under `.aire-pm/` (no
-extra repository; say which repo you suggest, default the one you are in), or a separate folder. Collect the other
-repos' paths and the Epic ID in the same question block. Create it with `bootstrap-pm`. Show the resulting table.
+Follow `common/multi-repo.md` Section 8, step 3, asking with the question tool. First explain in two sentences what
+the planning files are and why they need a home (requirements, the full story set tagged by repo, the shared
+reference doc; never code). Then ONE `AskUserQuestion` call with these questions (header in brackets):
+1. [Location] "Where should the planning files live?": "Inside one repo, under .aire-pm/ (Recommended)" (committed on
+   that repo's base branch; no extra repository to maintain) / "A separate folder" (its own git repo, not pushed anywhere).
+2. [Which repo] "Which repo should hold them?": one option per repo you know (the one you are in first, marked
+   with its branch and whether it is clean). Skip when the answer to 1 is a separate folder; then ask [Folder]
+   with a suggested path (`../<project>-pm`) and "Other".
+3. [Other repos] "Is this the full list of repos in the project?": the list you found (sibling folders with
+   their remotes) as the recommended option, plus "Add or change repos" (the user types names and paths in Other).
+4. [Epic ID] "What short ID should this epic have?": a suggestion such as `EPIC-1` (Recommended), a second
+   suggestion based on the project name, and "Other" for their own.
+If the chosen home repo is not on its base branch, or has uncommitted files, say exactly what you see and ask a
+follow-up question: switch to the base branch (`git checkout <base>`) / choose another repo / stop. Uncommitted
+files are never committed, stashed or discarded; if checkout would fail because of them, say so and let the user decide.
+Create it with `bootstrap-pm`. Show the resulting table.
 
 ### Stage 2: `deep-dive:<repo>` — one stage per repo that has none
 Explain: "A deep dive is a set of documents describing what a repo does: its endpoints, code layout, components,
 dependencies and technology. The cross-repo reference doc is built from them, so each repo needs one first."
 Check the repo is on its base branch and has no uncommitted work (otherwise say how to fix it and wait).
-- **The repo you are in**: ask "Run its deep dive now? (A) yes, I will do it here, (B) no, I will do it myself". For A,
+- **The repo you are in**: ask with the question tool "Run its deep dive now?": "Yes, run it here (Recommended)" / "No, I will do it myself". For A,
   read `.claude/skills/reverse-engineering-root/SKILL.md` and follow it completely for this repo.
-- **Another repo**: ask the same question. For A, start a sub-agent (the Agent tool) with a self-contained brief:
+- **Another repo**: ask the same question. For yes, start a sub-agent (the Agent tool) with a self-contained brief:
   the repo's absolute path, "every read and write stays inside that path", the instruction to read and follow
   `<repo>/.claude/skills/reverse-engineering-root/SKILL.md` (or this repo's copy if that repo has none) with that
   repo as the project root, and to report the files it wrote. If sub-agents are not available, give the manual
   steps instead: `cd <path>`, start `claude`, type `/reverse-engineering-root`, approve, then come back and type `/pm-multi`.
-- Then verify (`deep-dives <pm-root>` says `present`), list the files written, and ask: "Commit these docs on
-  `<base>` in `<repo>`? (A) yes (B) I will commit them myself". Commit only the files the deep dive wrote.
+- Then verify (`deep-dives <pm-root>` says `present`), list the files written, and ask with the question tool: "Commit these docs on
+  `<base>` in `<repo>`?": "Yes, commit them (Recommended)" / "I will commit them myself". Commit only the files the deep dive wrote.
   Never push here.
 - The user may skip a repo: say the reference doc cannot be built until every repo has one, and stop.
 
@@ -70,8 +83,8 @@ its opening plan: you did those). The user approves the summary there. Pull requ
 ### Stage 3b: `reference-in-repos` — the copy must reach every repo (a human step)
 Explain: "The reference doc must be on every repo's base branch, because `dev-implement` reads it there. That happens
 when the [REF] pull request is merged." List each repo's branch and pull request. Ask the user to merge them
-(never merge for them). If there is no `gh` or no remote, offer: "I can merge the local branch for you
-(`git merge --ff-only`) in each repo: (A) yes (B) I will do it". Wait for "done", update each repo with
+(never merge for them). If there is no `gh` or no remote, ask: "Merge the local reference branch for you
+(`git merge --ff-only`) in each repo?": "Yes, merge it" / "I will do it myself". Wait for "done", update each repo with
 `git -C <repo> pull --ff-only` when it has a remote, run `scan` again.
 
 ### Stage 4: `plan` — plan the epic across the repos
@@ -86,13 +99,14 @@ Three blocks (`common/multi-repo.md` Section 9): **What I did** (stages complete
 "Type /pm-multi in any repo whenever you want to see where things stand or continue."
 
 ## Step 5: Everything is already set up
-Show the checklist and `epic-status <pm-root>` in words, then offer a menu (letters, the question format):
-(A) plan another epic (Stage 4), (B) check status (`agents/pm-agent.md` Status mode), (C) an epic has shipped in one
-repo: refresh the shared doc (`agents/cross-repo-stitch-agent.md`), (D) rebuild the reference doc (Stage 3),
-(E) nothing, I am done. Carry out the choice by following the file named.
+Show the checklist and `epic-status <pm-root>` in words, then ask "What would you like to do next?" with the question tool (options, each with its effect):
+"Plan another epic" (Stage 4), "Check status" (`agents/pm-agent.md` Status mode), "An epic shipped in one repo: refresh
+the shared doc" (`agents/cross-repo-stitch-agent.md`), "Rebuild the reference doc" (Stage 3), "Nothing, I am done". Carry out the choice by following the file named.
 
 ## Rules
-- One question block at a time; each option says what it does.
+- Every question goes through the question tool (`AskUserQuestion`), 1 to 4 questions per call, options that say what
+  they do and a recommended first option. Never ask the user to type "Q1: A, Q2: B". If the tool is unavailable,
+  fall back to one plain lettered question at a time.
 - Never skip a stage the scan lists as `[ ]`; never redo one it lists as `[x]` unless the user asks.
 - Anything outward-facing (commit in a repo, push, pull request, merge, tracker changes) is announced first and,
   unless the agent file you follow already runs it automatically, asked for.

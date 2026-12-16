@@ -85,7 +85,7 @@ ANY workspace: a repo or the PM folder. Their first step ("Step 0.5: Where am I"
 2. **Found**: say so ("Using the PM workspace at <path>") and call that path `<pm-root>` from now on. Run
    scripts as `node aire-workflow/hooks/multi-repo.js <command> <pm-root>` from the folder you started in (every
    workspace has the framework), give file tools absolute paths under `<pm-root>`, and read repos only.
-3. **Not found**: ask ONE question block, then create it:
+3. **Not found**: ask ONE call of the question tool (`AskUserQuestion`, Section 9 item 4), then create it:
    - **Where should the PM files live?** (A) **inside one of your repos**, under `.aire-pm/`, committed on that
      repo's base branch, so there is no extra repository to maintain (recommended; ask which repo, default the
      one you started in), or (B) **a separate folder** (suggest `../<project>-pm`; it becomes its own git repo
@@ -118,7 +118,13 @@ The user is usually seeing this flow for the first time, so these agents are ver
    and **report its result** with real numbers from commands ("read 2 repos, verified 5 interfaces, dropped 1").
 3. **Explain jargon once.** "Stamp" = the commit a repo was read at. "Deep dive" = the repo's own
    reverse-engineering docs. "Reference doc" = the shared description of what each repo offers and uses.
-4. **Questions say what each answer does.** Never just "Approve?".
+4. **Ask inside Claude, with the question tool (`AskUserQuestion`), never as a typed "reply Q1: A, Q2: B" list.**
+   One call holds up to 4 related questions, each with 2 to 4 options. Every option's description says what it does; the
+   recommended option comes first, marked "(Recommended)". The user can always pick "Other" and type, so free-text
+   answers (an Epic ID, a path) are asked the same way: offer your best guess as an option and let them type another.
+   Put the facts a decision depends on in the question text itself (the user may see only the question dialog): the
+   current branch, what is uncommitted, what the choice will change. Only when the tool is not available (a
+   non-interactive run) fall back to a plain lettered question in the chat, one block at a time.
 5. **When it stops**, say where and why, how to fix it (exact command and the folder to run it in) and what to
    type afterwards to resume: `Stopped at step 2 of 6: the frontend has no deep dive. Fix: cd <path>, start claude,
    type /reverse-engineering-root, commit what it writes. Then run /cross-repo-reference again.`
