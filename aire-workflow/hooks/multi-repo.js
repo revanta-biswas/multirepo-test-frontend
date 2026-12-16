@@ -15,6 +15,7 @@
 //   node multi-repo.js pull-check <docs-root> <story-id> [repo-root]   BLOCK:/WARN: lines before a story starts (exit 1 on BLOCK)
 //   node multi-repo.js locate-pm <dir>           print the PM workspace for this folder (itself, its PM Workspace, or a sibling); exit 1 if none
 //   node multi-repo.js bootstrap-pm <pm-dir> --epic <id> --repo <name>=<path> [--repo ...] [--from <aire-repo>]   create (or extend) a PM workspace
+//   node multi-repo.js scan <dir> [--json]       checklist of what exists (PM workspace, deep dives, reference doc, plan) and what is next
 //   node multi-repo.js deep-dives <pm-root>      each repo's root reverse-engineering docs: present or missing (exit 1 if any repo lacks them)
 //
 // Exit 0 = clean, 1 = findings (printed one per line), 2 = usage error.
@@ -149,7 +150,7 @@ const head2 = (dir, ref) => { try { return execFileSync('git', ['-C', dir, 'rev-
 function onlyRefDocSince(dir, stamp, cur) {
   try {
     const files = execFileSync('git', ['-C', dir, 'diff', '--name-only', stamp, cur], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split(/\r?\n/).filter(Boolean);
-    return files.length > 0 && files.every((f) => f.startsWith('spec/plans/cross-repo/'));
+    return files.length > 0 && files.every((f) => f.startsWith('spec/plans/cross-repo/') || f.startsWith('.aire-pm/'));
   } catch (_) { return false; }
 }
 
@@ -334,17 +335,21 @@ const isGitRepo = (dir) => { try { execFileSync('git', ['-C', dir, 'rev-parse', 
 const gitOut = (dir, ...a) => { try { return execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch (_) { return ''; } };
 const isPm = (dir) => { const m = multiRepo(dir); return !!(m && m.role === 'pm'); };
 
-// The PM workspace that goes with `dir`: itself when it is one; the path in its own `PM Workspace` line; or a
-// sibling folder that is one. Returns an absolute path or ''.
+// A PM workspace is a folder of its own, or the `.aire-pm/` folder inside one of the repos.
+const pmAt = (d) => (isPm(d) ? d : (isPm(path.join(d, '.aire-pm')) ? path.join(d, '.aire-pm') : ''));
+
+// The PM workspace that goes with `dir`: itself (or its `.aire-pm/`); the path in its own `PM Workspace` line; or a
+// sibling folder that is one (or holds `.aire-pm/`). Returns an absolute path or ''.
 function locatePm(dir) {
   const root = path.resolve(dir);
+  const own = pmAt(root);
+  if (own) return own;
   const mr = multiRepo(root);
-  if (mr && mr.role === 'pm') return root;
-  if (mr && mr.pm && !/^[a-z]+:\/\/|^git@/.test(mr.pm)) { const p = path.resolve(root, mr.pm); if (isPm(p)) return p; }
+  if (mr && mr.pm && !/^[a-z]+:\/\/|^git@/.test(mr.pm)) { const p = pmAt(path.resolve(root, mr.pm)); if (p) return p; }
   const parent = path.dirname(root);
   let names = [];
   try { names = fs.readdirSync(parent).sort(); } catch (_) { /* unreadable parent */ }
-  for (const n of names) { const p = path.join(parent, n); if (p !== root && fs.existsSync(path.join(p, 'runtime-artifacts', 'aire-state.md')) && isPm(p)) return p; }
+  for (const n of names) { const p = path.join(parent, n); if (p !== root) { const f = pmAt(p); if (f) return f; } }
   return '';
 }
 
@@ -359,7 +364,12 @@ function bootstrapPm(opts) {
   const errors = []; const notes = [];
   const pmDir = path.resolve(opts.pmDir || '');
   const from = path.resolve(opts.from || process.cwd());
+  // `<repo>/.aire-pm`: the PM files live in one of the repos, on its base branch, under .aire-pm/ only.
+  const nested = path.basename(pmDir) === '.aire-pm';
+  const home = nested ? path.dirname(pmDir) : '';
   if (!opts.pmDir) errors.push('no PM folder given');
+  if (nested && !isGitRepo(home)) errors.push(`${home} is not a git repository, so ${pmDir} cannot live in it`);
+  if (nested && !fs.existsSync(path.join(home, 'aire-workflow', 'hooks', 'multi-repo.js'))) errors.push(`${home} has no AIRE framework (aire-workflow/hooks/multi-repo.js); run helix-aire init there first`);
   if (!opts.epic || !/^[A-Za-z0-9._-]+$/.test(opts.epic)) errors.push('--epic must be a short ID such as EPIC-7 (letters, digits, . _ -)');
   const repos = [];
   for (const r of opts.repos || []) {
@@ -367,13 +377,18 @@ function bootstrapPm(opts) {
     if (!NAME.test(r.name || '')) { errors.push(`repo name "${r.name}" must be lowercase letters, digits and dashes`); continue; }
     if (!fs.existsSync(abs)) { errors.push(`${r.name}: path ${abs} does not exist`); continue; }
     if (!isGitRepo(abs)) { errors.push(`${r.name}: ${abs} is not a git repository`); continue; }
-    if (abs === pmDir || pmDir.startsWith(abs + path.sep)) { errors.push(`${r.name}: the PM folder must not be inside a code repo`); continue; }
+    if (!nested && (abs === pmDir || pmDir.startsWith(abs + path.sep))) { errors.push(`${r.name}: the PM folder must not be inside a code repo (use <repo>/.aire-pm to keep it in one)`); continue; }
     const remote = r.remote || gitOut(abs, 'remote', 'get-url', 'origin') || 'none';
-    const base = r.base || gitOut(abs, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD').replace(/^origin\//, '') || gitOut(abs, 'rev-parse', '--abbrev-ref', 'HEAD') || 'main';
+    const base = r.base || gitOut(abs, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD').replace(/^origin\//, '') || ['main', 'master', 'develop'].find((b) => head2(abs, b)) || gitOut(abs, 'rev-parse', '--abbrev-ref', 'HEAD') || 'main';
     let rel = path.relative(pmDir, abs) || '.'; if (!rel.startsWith('.')) rel = './' + rel;
     repos.push({ name: r.name, path: rel.split(path.sep).join('/'), remote, role: r.role || 'repo', base });
   }
   if (new Set(repos.map((r) => r.name)).size !== repos.length) errors.push('a repo name is given twice');
+  if (nested && !errors.length) {
+    const hr = repos.find((r) => path.resolve(pmDir, r.path) === home);
+    const want = hr ? hr.base : 'main'; const have = gitOut(home, 'rev-parse', '--abbrev-ref', 'HEAD');
+    if (have !== want) errors.push(`${home} is on branch ${have}; the PM files are committed on its base branch. Run: git -C ${home} checkout ${want}`);
+  }
   if (!repos.length && !errors.length) errors.push('give at least one --repo <name>=<path>');
   if (errors.length) return { errors, notes, pm: pmDir };
 
@@ -394,10 +409,10 @@ function bootstrapPm(opts) {
     notes.push(`added ${add.map((r) => r.name).join(', ')} to the existing PM workspace ${pmDir}`);
   } else {
     if (fs.existsSync(pmDir) && fs.readdirSync(pmDir).some((n) => n !== '.git')) return { errors: [`${pmDir} exists and is not empty; pick a new folder name or an empty folder`], notes, pm: pmDir };
-    if (!fs.existsSync(path.join(from, 'aire-workflow', 'hooks', 'multi-repo.js'))) return { errors: [`${from} does not hold the AIRE framework (aire-workflow/hooks/multi-repo.js); pass --from <an AIRE repo>`], notes, pm: pmDir };
+    if (!nested && !fs.existsSync(path.join(from, 'aire-workflow', 'hooks', 'multi-repo.js'))) return { errors: [`${from} does not hold the AIRE framework (aire-workflow/hooks/multi-repo.js); pass --from <an AIRE repo>`], notes, pm: pmDir };
     fs.mkdirSync(pmDir, { recursive: true });
-    if (!isGitRepo(pmDir)) execFileSync('git', ['init', '-q', '-b', 'main', pmDir]);
-    for (const item of ['aire-workflow', '.claude/skills', '.claude/settings.json', 'CLAUDE.md', '.gitattributes', '.aire-version']) {
+    if (!nested && !isGitRepo(pmDir)) execFileSync('git', ['init', '-q', '-b', 'main', pmDir]);
+    for (const item of nested ? [] : ['aire-workflow', '.claude/skills', '.claude/settings.json', 'CLAUDE.md', '.gitattributes', '.aire-version']) {
       const src = path.join(from, item);
       if (fs.existsSync(src)) { fs.mkdirSync(path.dirname(path.join(pmDir, item)), { recursive: true }); fs.cpSync(src, path.join(pmDir, item), { recursive: true }); }
     }
@@ -408,14 +423,16 @@ function bootstrapPm(opts) {
       '| Repo | Path | Remote | Role | Base Branch |', '|------|------|--------|------|-------------|', ...repos.map(rowOf), '',
     ].join('\n'));
     if (!read(path.join(pmDir, 'runtime-artifacts', 'audit.md'))) fs.writeFileSync(path.join(pmDir, 'runtime-artifacts', 'audit.md'), '# Audit Log\n');
-    notes.push(`created PM workspace ${pmDir}`);
+    notes.push(nested ? `created the PM workspace inside ${home} at .aire-pm/` : `created PM workspace ${pmDir}`);
   }
-  const v = frameworkVersion(from) || frameworkVersion(pmDir);
+  const v = frameworkVersion(nested ? home : from) || frameworkVersion(pmDir);
   try {
-    execFileSync('git', ['-C', pmDir, 'add', '-A'], { stdio: 'ignore' });
+    const git = nested ? ['-C', home] : ['-C', pmDir];
+    const scope = nested ? ['--', '.aire-pm'] : [];
+    execFileSync('git', [...git, 'add', '-A', ...scope], { stdio: 'ignore' });
     const msg = 'Set up PM workspace for ' + opts.epic + (v ? '\n\nAIRE-Version: ' + v : '');
-    execFileSync('git', ['-C', pmDir, 'commit', '-q', '-m', msg], { stdio: ['ignore', 'pipe', 'pipe'] });
-    notes.push('committed on main');
+    execFileSync('git', [...git, 'commit', '-q', '-m', msg, ...scope], { stdio: ['ignore', 'pipe', 'pipe'] });
+    notes.push(nested ? `committed .aire-pm/ on ${gitOut(home, 'rev-parse', '--abbrev-ref', 'HEAD')} in ${path.basename(home)} (not pushed)` : 'committed on main');
   } catch (e) { notes.push('files written but not committed (' + String(e.stderr || e.message).trim().split('\n')[0] + '); commit them yourself'); }
   return { errors, notes, pm: pmDir };
 }
@@ -424,22 +441,95 @@ function bootstrapPm(opts) {
 // aire-archives/local-re/spec/plans/ holds every file in DEEP_DIVE_FILES. The docs are read from the repo's
 // working tree, so they must be committed on the branch the repo is on.
 const DEEP_DIVE_FILES = ['api-documentation.md', 'code-structure.md', 'component-inventory.md', 'dependencies.md', 'technology-stack.md'];
+function deepDiveOf(dir) {
+  for (const rel of ['spec/plans', 'aire-archives/local-re/spec/plans']) {
+    const have = DEEP_DIVE_FILES.filter((f) => fs.existsSync(path.join(dir, rel, f)));
+    if (have.length === DEEP_DIVE_FILES.length) return { state: 'present', docs: path.join(dir, rel), files: have };
+  }
+  return { state: 'missing', detail: 'run /reverse-engineering-root in this repo first' };
+}
+function repoDir(root, r) {
+  let dir = path.resolve(root, r.path || '');
+  if (!fs.existsSync(dir)) { const sib = path.resolve(root, '..', r.name); if (fs.existsSync(sib)) dir = sib; }
+  return dir;
+}
 function deepDives(root) {
   const mr = multiRepo(root);
   if (!mr) return [{ repo: '*', state: 'missing', detail: 'no ## Multi-Repo section' }];
   return mr.repos.map((r) => {
-    let dir = path.resolve(root, r.path || '');
-    if (!fs.existsSync(dir)) { const sib = path.resolve(root, '..', r.name); if (fs.existsSync(sib)) dir = sib; }
+    const dir = repoDir(root, r);
     if (!fs.existsSync(dir)) return { repo: r.name, state: 'unreachable', detail: `${r.path} not found`, dir };
-    for (const rel of ['spec/plans', 'aire-archives/local-re/spec/plans']) {
-      const have = DEEP_DIVE_FILES.filter((f) => fs.existsSync(path.join(dir, rel, f)));
-      if (have.length === DEEP_DIVE_FILES.length) return { repo: r.name, state: 'present', dir, docs: path.join(dir, rel), files: have };
-    }
-    return { repo: r.name, state: 'missing', dir, detail: 'run /reverse-engineering-root in this repo first' };
+    return { repo: r.name, dir, ...deepDiveOf(dir) };
   });
 }
 
-module.exports = { locatePm, bootstrapPm, deepDives, DEEP_DIVE_FILES, manifestCheck, e2eOrder, e2ePins, journeys, epicStatus, checkPm, checkSlice, stamps, ledgerGaps, pullCheck, parseStories, multiRepo, parseStampsTable };
+// What exists already, and what comes next. Used by /pm-multi to greet the user with a checklist.
+// Steps in order: pm-home, deep-dive:<repo>..., reference, reference-in-repos, plan, build.
+// status: done | todo | blocked (waits for an earlier step) | info.
+function scan(dir) {
+  const here = path.resolve(dir);
+  const pm = locatePm(here);
+  const out = { here, pm, pmKind: '', epic: '', repos: [], steps: [], next: null };
+  let repos;
+  if (pm) {
+    const mr = multiRepo(pm);
+    out.epic = mr.epic;
+    out.pmKind = path.basename(pm) === '.aire-pm' ? 'inside the repo ' + path.basename(path.dirname(pm)) : 'separate folder';
+    repos = mr.repos.map((r) => ({ name: r.name, dir: repoDir(pm, r), base: r.base || 'main' }));
+  } else {
+    repos = isGitRepo(here) ? [{ name: path.basename(here).toLowerCase().replace(/[^a-z0-9-]+/g, '-'), dir: here, base: 'main' }] : [];
+  }
+  for (const r of repos) {
+    const exists = fs.existsSync(r.dir);
+    const dd = exists ? deepDiveOf(r.dir) : { state: 'unreachable' };
+    const dirty = exists ? gitOut(r.dir, 'status', '--porcelain').split('\n').filter((l) => l && !/\s\.aire-pm\//.test(l)).length : 0;
+    out.repos.push({ name: r.name, dir: r.dir, exists, branch: exists ? gitOut(r.dir, 'rev-parse', '--abbrev-ref', 'HEAD') : '', dirtyFiles: dirty, deepDive: dd.state,
+      refCopy: exists && fs.existsSync(path.join(r.dir, 'spec', 'plans', 'cross-repo', 'INDEX.md')) });
+  }
+  const add = (id, label, status, detail) => out.steps.push({ id, label, status, detail: detail || '' });
+  add('pm-home', 'PM workspace (where the plan and the shared doc live)', pm ? 'done' : 'todo', pm ? `${pm} (${out.pmKind})` : 'none yet: I will ask where it should live');
+  for (const r of out.repos) {
+    const dd = r.deepDive;
+    add('deep-dive:' + r.name, `Deep dive of ${r.name}`, dd === 'present' ? 'done' : dd === 'unreachable' ? 'blocked' : 'todo',
+      dd === 'present' ? 'reverse-engineering docs found' : dd === 'unreachable' ? `${r.dir} not found` : 'no reverse-engineering docs yet');
+  }
+  const ddOpen = out.steps.some((x) => x.id.startsWith('deep-dive:') && x.status !== 'done');
+  if (!pm) add('reference', 'Cross-repo reference doc (what each repo offers and uses)', 'blocked', 'needs the PM workspace and every deep dive');
+  else {
+    const st = stamps(pm);
+    const missing = st.some((x) => x.repo === '*');
+    const behind = st.filter((x) => x.state === 'behind' || x.state === 'unknown').map((x) => x.repo);
+    if (ddOpen) add('reference', 'Cross-repo reference doc (what each repo offers and uses)', 'blocked', 'needs every deep dive first');
+    else if (missing) add('reference', 'Cross-repo reference doc (what each repo offers and uses)', 'todo', 'not built yet');
+    else if (behind.length) add('reference', 'Cross-repo reference doc (what each repo offers and uses)', 'todo', `out of date for ${behind.join(', ')}: refresh it`);
+    else add('reference', 'Cross-repo reference doc (what each repo offers and uses)', 'done', 'built and current for every repo');
+  }
+  const refDone = out.steps.find((x) => x.id === 'reference').status === 'done';
+  const noCopy = out.repos.filter((r) => !r.refCopy).map((r) => r.name);
+  add('reference-in-repos', 'Reference doc merged into every repo', !refDone ? 'blocked' : noCopy.length ? 'todo' : 'done',
+    !refDone ? 'needs the reference doc' : noCopy.length ? `not yet in ${noCopy.join(', ')}: merge the [REF] pull request there` : 'every repo has its copy');
+  const stories = pm ? parseStories(read(path.join(pm, 'spec', 'plans', 'stories.md'))) : [];
+  const ready = refDone && !noCopy.length;
+  add('plan', 'Epic planned across the repos', stories.length ? 'done' : ready ? 'todo' : 'blocked',
+    stories.length ? `${stories.length} stories in ${new Set(stories.map((x) => x.repo)).size} repos` : ready ? 'no epic planned yet' : 'needs the steps above');
+  let overall = '';
+  if (stories.length) { try { overall = epicStatus(pm).overall || ''; } catch (_) { overall = ''; } }
+  add('build', 'Build the stories (one repo at a time with dev-implement)', stories.length ? 'info' : 'blocked', stories.length ? `overall: ${overall || 'unknown'}` : 'needs a plan');
+  const n = out.steps.find((x) => x.status === 'todo');
+  out.next = n ? { id: n.id, say: n.label + (n.detail ? ' - ' + n.detail : '') } : null;
+  return out;
+}
+function scanText(sc) {
+  const mark = { done: '[x]', todo: '[ ]', blocked: '[-]', info: '[~]' };
+  const lines = [`Looking at: ${sc.here}`, sc.pm ? `PM workspace: ${sc.pm} (${sc.pmKind})${sc.epic ? ', epic ' + sc.epic : ''}` : 'PM workspace: none yet', ''];
+  for (const r of sc.repos) lines.push(`  repo ${r.name}: ${r.exists ? r.dir + ' on ' + r.branch + (r.dirtyFiles ? `, ${r.dirtyFiles} uncommitted file(s)` : ', clean') : r.dir + ' NOT FOUND'}`);
+  if (sc.repos.length) lines.push('');
+  for (const x of sc.steps) lines.push(`${mark[x.status]} ${x.label}${x.detail ? ': ' + x.detail : ''}`);
+  lines.push('', sc.next ? 'Next: ' + sc.next.say : 'Everything is set up. Next: plan another epic, stitch a shipped one, or check status.');
+  return lines.join('\n');
+}
+
+module.exports = { locatePm, bootstrapPm, deepDives, deepDiveOf, scan, scanText, DEEP_DIVE_FILES, manifestCheck, e2eOrder, e2ePins, journeys, epicStatus, checkPm, checkSlice, stamps, ledgerGaps, pullCheck, parseStories, multiRepo, parseStampsTable };
 
 if (require.main === module) {
   const [cmd, dir, flag, flag2] = process.argv.slice(2);
@@ -456,6 +546,7 @@ if (require.main === module) {
     if (!r.errors.length) console.log('PM workspace: ' + r.pm);
     process.exit(r.errors.length ? 1 : 0);
   }
+  if (cmd === 'scan') { const sc = scan(dir || '.'); console.log(flag === '--json' ? JSON.stringify(sc, null, 2) : scanText(sc)); process.exit(0); }
   if (cmd === 'locate-pm') { const p = locatePm(dir || '.'); if (p) console.log(p); process.exit(p ? 0 : 1); }
   if (!cmd || !dir) { console.error('usage: multi-repo.js check-pm|check-slice|stamps|ledger-gaps <root> [--json]'); process.exit(2); }
   const root = path.resolve(dir);

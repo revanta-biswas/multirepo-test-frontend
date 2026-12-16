@@ -8,7 +8,7 @@ description: >
 when_to_use: >
   Trigger when the user says: "cross-repo-reference", "build the cross-repo reference",
   "reference doc for all repos", "link the repos without Atlas", "refresh the cross-repo reference".
-allowed-tools: Read Grep Glob Bash Write Edit
+allowed-tools: Read Grep Glob Bash Write Edit AskUserQuestion
 ---
 
 # Cross-Repo Reference — The Knowledge Graph Without Atlas
