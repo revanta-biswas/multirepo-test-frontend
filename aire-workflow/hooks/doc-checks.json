@@ -1,0 +1,2424 @@
+{
+  "$comment": "Every document AIRE produces, with the mechanical checks check-docs.js applies. Only formats the rule files fix verbatim are enforced; a document whose rule file gives no template is checked for existence only. `source` cites the rule-file lines each entry implements (paths relative to aire-workflow/, except CLAUDE.md at the repository root). Where two rule files name different paths for one document, both are accepted (`paths`).",
+  "version": 1,
+  "stages": [
+    {
+      "id": "workspace-detection"
+    },
+    {
+      "id": "reverse-engineering"
+    },
+    {
+      "id": "requirements-analysis"
+    },
+    {
+      "id": "user-stories"
+    },
+    {
+      "id": "dependency-graph"
+    },
+    {
+      "id": "workflow-planning"
+    },
+    {
+      "id": "application-design"
+    },
+    {
+      "id": "functional-design"
+    },
+    {
+      "id": "nfr-requirements"
+    },
+    {
+      "id": "nfr-design"
+    },
+    {
+      "id": "infrastructure-design"
+    },
+    {
+      "id": "stop-checkpoint"
+    },
+    {
+      "id": "ticket-intake"
+    },
+    {
+      "id": "work-unit"
+    },
+    {
+      "id": "mid-epic-change"
+    },
+    {
+      "id": "pr-fix"
+    },
+    {
+      "id": "cycle-close"
+    },
+    {
+      "id": "post-merge"
+    },
+    {
+      "id": "standalone"
+    }
+  ],
+  "conditions": {
+    "epicCycle": {
+      "section": {
+        "name": "Branching",
+        "re": "Epic Branch:\\s*\\S"
+      }
+    },
+    "bugCycle": {
+      "section": {
+        "name": "Branching",
+        "re": "Bug Branch:\\s*\\S"
+      }
+    },
+    "enhCycle": {
+      "section": {
+        "name": "Branching",
+        "re": "Enhancement Branch:\\s*\\S"
+      }
+    },
+    "ticketCycle": {
+      "any": [
+        "bugCycle",
+        "enhCycle"
+      ]
+    },
+    "brownfield": {
+      "section": {
+        "name": "Project Information",
+        "re": "Project Type\\W*\\s*Brownfield"
+      }
+    },
+    "existingSystem": {
+      "state": "^#{1,3}\\s+Existing-System Context"
+    },
+    "atlasSource": {
+      "section": {
+        "name": "Existing-System Context",
+        "re": "Source\\W*\\s*atlas"
+      }
+    },
+    "localRE": {
+      "section": {
+        "name": "Existing-System Context",
+        "re": "Source\\W*\\s*(local-generation|local-re)"
+      }
+    },
+    "epicProvided": {
+      "section": {
+        "name": "Tracker",
+        "re": "^-\\s*Parent Epic:\\s*(?!none\\b)(?!—)(?!-\\s*$)\\S"
+      }
+    },
+    "appDesignRun": {
+      "file": {
+        "path": "spec/plans/executions.md",
+        "re": "Application Design\\s*-\\s*\\**\\s*EXECUTE"
+      }
+    },
+    "fdRun": {
+      "file": {
+        "path": "spec/plans/executions.md",
+        "re": "Functional Design\\s*-\\s*\\**\\s*EXECUTE"
+      }
+    },
+    "nfrReqRun": {
+      "file": {
+        "path": "spec/plans/executions.md",
+        "re": "NFR Requirements\\s*-\\s*\\**\\s*EXECUTE"
+      }
+    },
+    "nfrDesignRun": {
+      "file": {
+        "path": "spec/plans/executions.md",
+        "re": "NFR Design\\s*-\\s*\\**\\s*EXECUTE"
+      }
+    },
+    "infraRun": {
+      "file": {
+        "path": "spec/plans/executions.md",
+        "re": "Infrastructure Design\\s*-\\s*\\**\\s*EXECUTE"
+      }
+    },
+    "ciEnabled": {
+      "any": [
+        {
+          "section": {
+            "name": "CI/CD Configuration",
+            "re": "Enabled\\W*\\s*Yes"
+          }
+        },
+        {
+          "section": {
+            "name": "CI Setup Status",
+            "re": "Status\\W*\\s*(exists|missing)"
+          }
+        }
+      ]
+    },
+    "uiuxOn": {
+      "section": {
+        "name": "Extension Configuration",
+        "re": "UI/UX Mockups\\s*\\|\\s*Yes"
+      }
+    },
+    "gherkinOn": {
+      "not": {
+        "section": {
+          "name": "Extension Configuration",
+          "re": "Gherkin Behaviour Tests\\s*\\|\\s*No\\b"
+        }
+      }
+    },
+    "playwrightModule": {
+      "file": {
+        "path": "playwright.config.ts",
+        "re": "^\\s*//\\s*aire:playwright\\b"
+      }
+    },
+    "uiuxGenerate": {
+      "all": [
+        "uiuxOn",
+        {
+          "section": {
+            "name": "UI/UX Design",
+            "re": "Mode\\W*\\s*(generate|provided\\+generate)\\b"
+          }
+        }
+      ]
+    },
+    "uiuxSkipped": {
+      "section": {
+        "name": "UI/UX Design",
+        "re": "Mode\\W*\\s*skip\\b|UI/UX Mockups: N/A"
+      }
+    },
+    "archHasConstraints": {
+      "file": {
+        "path": "spec/plans/architecture.md",
+        "re": "^### ARCH-\\d{2}\\b"
+      }
+    },
+    "activeUnit": {
+      "unit": "^(story|bug|enhancement)-"
+    },
+    "storyUnit": {
+      "unit": "^story-"
+    },
+    "bugUnit": {
+      "unit": "^bug-"
+    },
+    "enhUnit": {
+      "unit": "^enhancement-"
+    },
+    "ticketUnit": {
+      "unit": "^(bug|enhancement)-"
+    },
+    "changeStory": {
+      "exists": "spec/plans/change-story-{N.M}.md"
+    },
+    "bugfixStory": {
+      "exists": "spec/plans/bugfix-story-{N.M}.md"
+    },
+    "crStory": {
+      "file": {
+        "path": "spec/plans/change-requests/CR-*/change-request.md",
+        "re": "^CR-BUILDS-STORY:[ \\t]*{N.M}[ \\t]*$"
+      }
+    },
+    "plainStory": {
+      "all": [
+        "storyUnit",
+        {
+          "not": "changeStory"
+        },
+        {
+          "not": "bugfixStory"
+        },
+        {
+          "not": "crStory"
+        }
+      ]
+    },
+    "j1Scored": {
+      "gate": {
+        "id": "J1_architecture",
+        "re": "^(PASS|FAIL)$"
+      }
+    },
+    "uiuxProvidedOnly": {
+      "section": {
+        "name": "UI/UX Design",
+        "re": "Mode\\W*\\s*provided\\s*$"
+      }
+    }
+  },
+  "docs": {
+    "aire-state": {
+      "title": "runtime-artifacts/aire-state.md",
+      "stage": "workspace-detection",
+      "source": "planning/workspace-detection.md > Step 4: Create Initial State File; common/session-continuity.md > MANDATORY: Session Continuity Instructions",
+      "path": "runtime-artifacts/aire-state.md",
+      "cross": [
+        "state-no-identity",
+        "tracker-statuses",
+        "multi-repo-state"
+      ]
+    },
+    "state-core": {
+      "title": "aire-state.md core sections",
+      "stage": "workspace-detection",
+      "source": "planning/workspace-detection.md > Step 4: Create Initial State File",
+      "path": "runtime-artifacts/aire-state.md",
+      "noWrite": true,
+      "headingsAny": [
+        "^# aire State Tracking",
+        "^## Project Information",
+        "^## Workspace State",
+        "^## Stage Progress"
+      ],
+      "when": "epicCycle"
+    },
+    "state-tracker": {
+      "title": "aire-state.md ## Tracker",
+      "stage": "workspace-detection",
+      "source": "common/tracker-sync.md > 1. Tracker Selection (asked ONCE, at the very start of the workflow); common/planning-and-design-flow.md > MANDATORY: Tracker Selection & Parent Epic Capture",
+      "path": "runtime-artifacts/aire-state.md",
+      "section": "Tracker",
+      "noWrite": true,
+      "patterns": [
+        {
+          "re": "^-\\s*Type:\\s*(JIRA|ADO|GITHUB|LOCAL)\\b",
+          "msg": "## Tracker needs \"- Type: JIRA | ADO | GITHUB | LOCAL\""
+        }
+      ]
+    },
+    "state-branching": {
+      "title": "aire-state.md ## Branching",
+      "stage": "workspace-detection",
+      "source": "common/branching-strategy.md > 1. Epic Branch Creation (at workflow start — automatic) + 6. Bug and Enhancement Branch Model",
+      "path": "runtime-artifacts/aire-state.md",
+      "section": "Branching",
+      "noWrite": true,
+      "patterns": [
+        {
+          "re": "Base Branch:\\s*\\S",
+          "msg": "## Branching needs \"- Base Branch: <branch>\""
+        }
+      ]
+    },
+    "state-context-project": {
+      "title": "aire-state.md ## Context Project",
+      "stage": "workspace-detection",
+      "source": "planning/workspace-detection.md > Step 4.7: Context Opt-In",
+      "path": "runtime-artifacts/aire-state.md",
+      "section": "Context Project",
+      "noWrite": true,
+      "when": "epicCycle"
+    },
+    "audit": {
+      "title": "runtime-artifacts/audit.md",
+      "stage": "workspace-detection",
+      "source": "common/audit-logging.md > 1. Session Identity + 2. Timestamp Accuracy — ALL timestamps + 4. File handling; workflows/dev-implement.md > THIS WORKFLOW IS FULLY AUTOMATIC",
+      "path": "runtime-artifacts/audit.md",
+      "headings": [
+        "^# Audit Log"
+      ],
+      "cross": [
+        "audit-entries"
+      ]
+    },
+    "epic-brief": {
+      "title": "spec/plans/epic-brief.md",
+      "stage": "workspace-detection",
+      "source": "common/tracker-sync.md > 2. Parent Epic Capture; planning/workspace-detection.md > Step 1.8: Parent Epic Capture (right after Tracker Selection)",
+      "path": "spec/plans/epic-brief.md",
+      "when": "epicProvided",
+      "requires": [
+        "state-tracker"
+      ]
+    },
+    "mark-workspace-detection": {
+      "title": "Workspace Detection marked complete",
+      "stage": "workspace-detection",
+      "source": "planning/requirements-analysis.md > Step 8: Update State Tracking; planning/workflow-planning.md > Step 8: Initialize State Tracking",
+      "path": "runtime-artifacts/aire-state.md",
+      "marker": "^\\s*-\\s*\\[x\\]\\s*Workspace Detection\\b",
+      "requires": [
+        "state-core",
+        "state-tracker",
+        "state-branching",
+        "audit",
+        "epic-brief",
+        "state-context-project"
+      ]
+    },
+    "atlas-deep-dive": {
+      "title": "spec/plans/atlas-deep-dive.md (from Atlas)",
+      "stage": "reverse-engineering",
+      "source": "common/helix-atlas-integration.md > 5. What to pull, and where it lands + 5.2 Provenance block — MANDATORY on every artifact sourced from Atlas",
+      "path": "spec/plans/atlas-deep-dive.md",
+      "when": "atlasSource",
+      "requires": [
+        "state-core"
+      ]
+    },
+    "re-business-overview": {
+      "title": "spec/plans/business-overview.md",
+      "stage": "reverse-engineering",
+      "source": "planning/reverse-engineering.md > Step 2: Generate Business Overview Documentation",
+      "path": "spec/plans/business-overview.md",
+      "when": "localRE",
+      "requires": [
+        "state-core"
+      ],
+      "headings": [
+        "^# Business Overview",
+        "^## Business Context Diagram",
+        "^## Business Description",
+        "^## Component Level Business Descriptions"
+      ],
+      "patterns": [
+        {
+          "re": "^```mermaid",
+          "msg": "no Mermaid business context diagram"
+        }
+      ]
+    },
+    "re-architecture": {
+      "title": "spec/plans/atlas-deep-dive.md (generated locally)",
+      "stage": "reverse-engineering",
+      "source": "planning/reverse-engineering.md > Step 3: Generate Architecture Documentation",
+      "path": "spec/plans/atlas-deep-dive.md",
+      "when": "localRE",
+      "requires": [
+        "state-core"
+      ],
+      "headings": [
+        "^# System Architecture",
+        "^## System Overview",
+        "^## Architecture Diagram",
+        "^## Component Descriptions",
+        "^## Data Flow",
+        "^## Integration Points",
+        "^## Infrastructure Components"
+      ],
+      "patterns": [
+        {
+          "re": "^```mermaid",
+          "min": 2,
+          "msg": "needs the architecture diagram and the data-flow sequence diagram (Mermaid)"
+        }
+      ]
+    },
+    "re-code-structure": {
+      "title": "spec/plans/code-structure.md",
+      "stage": "reverse-engineering",
+      "source": "planning/reverse-engineering.md > Step 4: Generate Code Structure Documentation",
+      "path": "spec/plans/code-structure.md",
+      "when": "localRE",
+      "requires": [
+        "state-core"
+      ],
+      "headings": [
+        "^# Code Structure",
+        "^## Build System",
+        "^## Key Classes/Modules",
+        "^### Existing Files Inventory",
+        "^## Design Patterns",
+        "^## Critical Dependencies"
+      ]
+    },
+    "re-api-documentation": {
+      "title": "spec/plans/api-documentation.md",
+      "stage": "reverse-engineering",
+      "source": "planning/reverse-engineering.md > Step 5: Generate API Documentation",
+      "path": "spec/plans/api-documentation.md",
+      "when": "localRE",
+      "requires": [
+        "state-core"
+      ],
+      "headings": [
+        "^# API Documentation",
+        "^## REST APIs",
+        "^## Internal APIs",
+        "^## Data Models"
+      ]
+    },
+    "re-component-inventory": {
+      "title": "spec/plans/component-inventory.md",
+      "stage": "reverse-engineering",
+      "source": "planning/reverse-engineering.md > Step 6: Generate Component Inventory",
+      "path": "spec/plans/component-inventory.md",
+      "when": "localRE",
+      "requires": [
+        "state-core"
+      ],
+      "headings": [
+        "^# Component Inventory",
+        "^## Application Packages",
+        "^## Infrastructure Packages",
+        "^## Shared Packages",
+        "^## Test Packages",
+        "^## Total Count"
+      ],
+      "patterns": [
+        {
+          "re": "\\*\\*Total Packages\\*\\*:\\s*\\d+",
+          "msg": "needs \"- **Total Packages**: <n>\""
+        }
+      ]
+    },
+    "re-technology-stack": {
+      "title": "spec/plans/technology-stack.md",
+      "stage": "reverse-engineering",
+      "source": "planning/reverse-engineering.md > Step 7: Generate Technology Stack Documentation",
+      "path": "spec/plans/technology-stack.md",
+      "when": "localRE",
+      "requires": [
+        "state-core"
+      ],
+      "headings": [
+        "^# Technology Stack",
+        "^## Programming Languages",
+        "^## Frameworks",
+        "^## Infrastructure",
+        "^## Build Tools",
+        "^## Testing Tools"
+      ]
+    },
+    "re-dependencies": {
+      "title": "spec/plans/dependencies.md",
+      "stage": "reverse-engineering",
+      "source": "planning/reverse-engineering.md > Step 8: Generate Dependencies Documentation",
+      "path": "spec/plans/dependencies.md",
+      "when": "localRE",
+      "requires": [
+        "state-core"
+      ],
+      "headings": [
+        "^# Dependencies",
+        "^## Internal Dependencies",
+        "^## External Dependencies"
+      ]
+    },
+    "re-code-quality": {
+      "title": "spec/plans/code-quality-assessment.md",
+      "stage": "reverse-engineering",
+      "source": "planning/reverse-engineering.md > Step 9: Generate Code Quality Assessment",
+      "path": "spec/plans/code-quality-assessment.md",
+      "when": "localRE",
+      "requires": [
+        "state-core"
+      ],
+      "headings": [
+        "^# Code Quality Assessment",
+        "^## Test Coverage",
+        "^## Code Quality Indicators",
+        "^## Technical Debt",
+        "^## Patterns and Anti-patterns"
+      ]
+    },
+    "re-timestamp": {
+      "title": "spec/plans/reverse-engineering-timestamp.md",
+      "stage": "reverse-engineering",
+      "source": "planning/reverse-engineering.md > Step 10: Create Timestamp File",
+      "path": "spec/plans/reverse-engineering-timestamp.md",
+      "when": "localRE",
+      "requires": [
+        "re-business-overview",
+        "re-architecture",
+        "re-code-structure",
+        "re-api-documentation",
+        "re-component-inventory",
+        "re-technology-stack",
+        "re-dependencies",
+        "re-code-quality"
+      ],
+      "headings": [
+        "^# Reverse Engineering Metadata",
+        "^## Artifacts Generated"
+      ],
+      "patterns": [
+        {
+          "re": "\\*\\*Analyzed At Commit\\*\\*:\\s*([0-9a-f]{7,40}|N/A)",
+          "msg": "needs \"**Analyzed At Commit**: <sha>|N/A\""
+        }
+      ],
+      "cross": [
+        "re-files-listed"
+      ]
+    },
+    "mark-reverse-engineering": {
+      "title": "Reverse Engineering marked complete",
+      "stage": "reverse-engineering",
+      "source": "planning/reverse-engineering.md > Step 11: Update State Tracking",
+      "path": "runtime-artifacts/aire-state.md",
+      "marker": "^\\s*-\\s*\\[x\\]\\s*Reverse Engineering\\b",
+      "requires": [
+        "re-timestamp",
+        "atlas-deep-dive"
+      ]
+    },
+    "requirement-questions": {
+      "title": "spec/spec-generation/requirement-verification-questions.md",
+      "stage": "requirements-analysis",
+      "source": "planning/requirements-analysis.md > Step 6: Generate Clarifying Questions (PROACTIVE APPROACH) + GATE: Await User Answers; common/question-format-guide.md > Question Structure",
+      "path": "spec/spec-generation/requirement-verification-questions.md",
+      "optional": true,
+      "requires": [
+        "state-core"
+      ],
+      "patterns": [
+        {
+          "re": "^\\[Answer\\]:",
+          "msg": "no [Answer]: tags"
+        }
+      ],
+      "done": {
+        "forbid": [
+          {
+            "re": "^\\[Answer\\]:[ \\t]*$",
+            "msg": "has an unanswered [Answer]: tag — get the answer, or, if the user asked to proceed without one, record that as the answer (requirements-analysis.md:166, 182)"
+          }
+        ]
+      }
+    },
+    "requirements": {
+      "title": "spec/plans/requirements.md",
+      "stage": "requirements-analysis",
+      "source": "planning/requirements-analysis.md > Step 7: Generate Requirements Document; common/requirements-traceability.md > Rule 1 — REQ-IDs at the source (Requirements Analysis)",
+      "path": "spec/plans/requirements.md",
+      "requires": [
+        "state-core",
+        "state-tracker",
+        "requirement-questions"
+      ],
+      "patterns": [
+        {
+          "re": "\\bREQ-F-\\d{2,}\\b",
+          "msg": "no functional requirement IDs (REQ-F-NN) — requirements-traceability.md Rule 1"
+        }
+      ]
+    },
+    "mark-requirements-analysis": {
+      "title": "Requirements Analysis marked complete",
+      "stage": "requirements-analysis",
+      "source": "planning/requirements-analysis.md > Step 8: Update State Tracking + Step 9: Log and Proceed",
+      "path": "runtime-artifacts/aire-state.md",
+      "marker": "^\\s*-\\s*\\[x\\]\\s*Requirements Analysis\\b",
+      "requires": [
+        "requirements",
+        "requirement-questions"
+      ]
+    },
+    "story-generation": {
+      "title": "spec/spec-generation/story-generation.md",
+      "stage": "user-stories",
+      "source": "planning/user-stories.md > MANDATORY QUESTION + Step 6: Store Story Plan",
+      "path": "spec/spec-generation/story-generation.md",
+      "when": "epicCycle",
+      "requires": [
+        "requirements"
+      ],
+      "patterns": [
+        {
+          "re": "How many user stories should I create for this work\\?",
+          "msg": "missing the mandatory story-count question (user-stories.md:118-129)"
+        }
+      ],
+      "done": {
+        "forbid": [
+          {
+            "re": "^\\[Answer\\]:[ \\t]*$",
+            "msg": "has an unanswered [Answer]: tag"
+          }
+        ]
+      }
+    },
+    "stories": {
+      "title": "spec/plans/stories.md",
+      "stage": "user-stories",
+      "source": "planning/user-stories.md > Step 16: Execute Current Step; common/requirements-traceability.md > Rule 2 — Stories MUST carry coverage (User Stories)",
+      "path": "spec/plans/stories.md",
+      "requires": [
+        "requirements",
+        "story-generation"
+      ],
+      "patterns": [
+        {
+          "re": "^EPIC TICKET: \\S",
+          "flags": "",
+          "msg": "the first line must be \"EPIC TICKET: <url|ref>\" or \"EPIC TICKET: none (no Parent Epic recorded)\" (user-stories.md:267-271)"
+        },
+        {
+          "re": "\\*\\*Covers\\*\\*:\\s*\\[?`?REQ-(?:F|NF)-\\d{2,}",
+          "msg": "no **Covers**: REQ-... line — every story names the requirements it implements (user-stories.md:274)"
+        }
+      ],
+      "forbid": [
+        {
+          "re": "\\*\\*Covers\\*\\*:[ \\t]*$",
+          "msg": "a story has an empty **Covers** line"
+        }
+      ],
+      "cross": [
+        "covers-ids-exist"
+      ],
+      "done": {
+        "headingsAny": [
+          "^#{2,3}\\s+Requirements Coverage Matrix"
+        ],
+        "cross": [
+          "req-covered-by-stories"
+        ]
+      },
+      "when": "epicCycle"
+    },
+    "stories-ticket": {
+      "title": "spec/plans/stories.md (single bug/enhancement story)",
+      "stage": "user-stories",
+      "source": "workflows/bug-fix.md > Step 6 — Single Story (replaces User Stories + Dependency Graph); workflows/enhancement-implement-analysis.md > Step 6 — Single Story (replaces User Stories + Dependency Graph)",
+      "path": "spec/plans/stories.md",
+      "when": "ticketCycle",
+      "requires": [
+        "requirements",
+        "impact-analysis"
+      ],
+      "patterns": [
+        {
+          "re": "\\b1\\.1\\b",
+          "msg": "the single story must be story 1.1 (bug-fix.md:216)"
+        }
+      ]
+    },
+    "personas": {
+      "title": "spec/plans/personas.md",
+      "stage": "user-stories",
+      "source": "planning/user-stories.md > Step 4: Include Mandatory Story Artifacts in Plan + Step 16: Execute Current Step",
+      "path": "spec/plans/personas.md",
+      "when": "epicCycle",
+      "requires": [
+        "requirements"
+      ]
+    },
+    "state-story-tracker": {
+      "title": "aire-state.md ## Story Tracker",
+      "stage": "user-stories",
+      "source": "planning/dependency-graph-generation.md > Story Tracker Table Format; planning/user-stories.md > Step 17: Update Progress; common/terminology.md > Story Tracker",
+      "path": "runtime-artifacts/aire-state.md",
+      "section": "Story Tracker",
+      "noWrite": true,
+      "patterns": [
+        {
+          "re": "^\\|\\s*Story(?: ID)?\\s*\\|\\s*Title\\s*\\|\\s*Requires\\s*\\|\\s*Tracker ID\\s*\\|\\s*Status\\s*\\|",
+          "msg": "table header must start \"| Story | Title | Requires | Tracker ID | Status |\" (dependency-graph-generation.md:86)"
+        }
+      ],
+      "cross": [
+        "tracker-statuses"
+      ]
+    },
+    "mark-story-tracker": {
+      "title": "Story Tracker created",
+      "stage": "user-stories",
+      "source": "planning/user-stories.md > Step 17: Update Progress",
+      "path": "runtime-artifacts/aire-state.md",
+      "marker": "^#{2}\\s+Story Tracker\\b",
+      "requires": [
+        "stories-ticket"
+      ]
+    },
+    "mark-user-stories": {
+      "title": "User Stories marked complete",
+      "stage": "user-stories",
+      "source": "planning/user-stories.md > Step 23: Update Progress; planning/workflow-planning.md > Step 8: Initialize State Tracking",
+      "path": "runtime-artifacts/aire-state.md",
+      "marker": "^\\s*-\\s*\\[x\\]\\s*User Stories\\b",
+      "requires": [
+        "stories",
+        "personas",
+        "story-generation",
+        "state-story-tracker",
+        "stories-ticket"
+      ]
+    },
+    "dependency-graph": {
+      "title": "spec/plans/dependency-graph.yml",
+      "stage": "dependency-graph",
+      "source": "planning/dependency-graph-generation.md > Execution Steps + spec/plans/dependency-graph.yml Schema",
+      "path": "spec/plans/dependency-graph.yml",
+      "parse": "yaml",
+      "when": "epicCycle",
+      "requires": [
+        "stories",
+        "personas",
+        "state-story-tracker",
+        "stories-ticket"
+      ],
+      "patterns": [
+        {
+          "re": "^version:\\s*1\\b",
+          "msg": "needs \"version: 1\""
+        },
+        {
+          "re": "^team_size:\\s*\\d+",
+          "msg": "needs \"team_size: <n>\""
+        },
+        {
+          "re": "^stories:",
+          "msg": "needs a \"stories:\" list"
+        }
+      ],
+      "cross": [
+        "graph-matches-tracker"
+      ]
+    },
+    "state-dependency-graph": {
+      "title": "aire-state.md ## Dependency Graph",
+      "stage": "dependency-graph",
+      "source": "planning/dependency-graph-generation.md > Execution Steps",
+      "path": "runtime-artifacts/aire-state.md",
+      "section": "Dependency Graph",
+      "noWrite": true,
+      "when": "epicCycle",
+      "patterns": [
+        {
+          "re": "```mermaid\\s*\\n\\s*graph\\s+TD",
+          "msg": "needs a ```mermaid graph TD block"
+        }
+      ]
+    },
+    "executions": {
+      "title": "spec/plans/executions.md",
+      "stage": "workflow-planning",
+      "source": "planning/workflow-planning.md > Step 7: Create Execution Plan Document",
+      "path": "spec/plans/executions.md",
+      "when": "epicCycle",
+      "requires": [
+        "requirements",
+        "stories",
+        "dependency-graph",
+        "stories-ticket"
+      ],
+      "headings": [
+        "^# Execution Plan",
+        "^## Detailed Analysis Summary",
+        "^### Change Impact Assessment",
+        "^### Risk Assessment",
+        "^## Workflow Visualization",
+        "^## Phases to Execute",
+        "^### PLANNING PHASE",
+        "^### IMPLEMENTATION PHASE",
+        "^## Success Criteria"
+      ],
+      "patterns": [
+        {
+          "re": "```mermaid\\s*\\n\\s*flowchart\\s+TD",
+          "msg": "needs the ```mermaid flowchart TD workflow visualization"
+        },
+        {
+          "re": "Application Design\\s*-\\s*\\**\\s*(EXECUTE|SKIP)",
+          "msg": "no \"Application Design - EXECUTE|SKIP\" line"
+        }
+      ]
+    },
+    "mark-workflow-planning": {
+      "title": "Workflow Planning marked complete",
+      "stage": "workflow-planning",
+      "source": "planning/workflow-planning.md > Step 8: Initialize State Tracking",
+      "path": "runtime-artifacts/aire-state.md",
+      "marker": "^\\s*-\\s*\\[x\\]\\s*Workflow Planning\\b",
+      "requires": [
+        "executions",
+        "state-dependency-graph"
+      ]
+    },
+    "application-design-plan": {
+      "title": "spec/spec-generation/application-design-generation.md",
+      "stage": "application-design",
+      "source": "planning/application-design.md > 2. Create Application Design Plan",
+      "path": "spec/spec-generation/application-design-generation.md",
+      "when": "appDesignRun",
+      "requires": [
+        "executions"
+      ],
+      "done": {
+        "forbid": [
+          {
+            "re": "^\\[Answer\\]:[ \\t]*$",
+            "msg": "has an unanswered [Answer]: tag"
+          }
+        ]
+      }
+    },
+    "application-design": {
+      "title": "spec/plans/application-design.md",
+      "stage": "application-design",
+      "source": "planning/application-design.md > 10. Generate Application Design Artifacts (single merged doc); planning/application-design.md > 3. Include Mandatory Design Artifacts in Plan names components.md etc.",
+      "paths": [
+        "spec/plans/application-design.md",
+        "spec/plans/components.md"
+      ],
+      "when": "appDesignRun",
+      "requires": [
+        "executions",
+        "application-design-plan"
+      ]
+    },
+    "mark-application-design": {
+      "title": "Application Design marked complete",
+      "stage": "application-design",
+      "source": "planning/application-design.md > 15. Update Progress",
+      "path": "runtime-artifacts/aire-state.md",
+      "marker": "^\\s*-\\s*\\[x\\]\\s*Application Design\\b",
+      "requires": [
+        "application-design"
+      ]
+    },
+    "functional-design-plan": {
+      "title": "spec/spec-generation/functional-design-generation.md",
+      "stage": "functional-design",
+      "source": "implementation/functional-design.md > Step 4: Store Plan",
+      "path": "spec/spec-generation/functional-design-generation.md",
+      "when": "fdRun",
+      "requires": [
+        "executions",
+        "application-design"
+      ],
+      "done": {
+        "forbid": [
+          {
+            "re": "^\\[Answer\\]:[ \\t]*$",
+            "msg": "has an unanswered [Answer]: tag"
+          }
+        ]
+      }
+    },
+    "functional-design": {
+      "title": "spec/plans/functional-design.md",
+      "stage": "functional-design",
+      "source": "implementation/functional-design.md > Step 6: Generate Functional Design Artifacts",
+      "path": "spec/plans/functional-design.md",
+      "when": "fdRun",
+      "requires": [
+        "functional-design-plan"
+      ]
+    },
+    "mark-functional-design": {
+      "title": "Functional Design marked complete",
+      "stage": "functional-design",
+      "source": "implementation/functional-design.md > Step 9: Record Approval and Update Progress; planning/workflow-planning.md > Step 7: Create Execution Plan Document",
+      "path": "runtime-artifacts/aire-state.md",
+      "marker": "^\\s*-\\s*\\[x\\]\\s*Functional Design\\b",
+      "requires": [
+        "functional-design"
+      ]
+    },
+    "nfr-requirements-plan": {
+      "title": "spec/spec-generation/nfr-requirements-generation.md",
+      "stage": "nfr-requirements",
+      "source": "implementation/nfr-requirements.md > Step 4: Store Plan",
+      "path": "spec/spec-generation/nfr-requirements-generation.md",
+      "when": "nfrReqRun",
+      "requires": [
+        "executions",
+        "functional-design"
+      ],
+      "done": {
+        "forbid": [
+          {
+            "re": "^\\[Answer\\]:[ \\t]*$",
+            "msg": "has an unanswered [Answer]: tag"
+          }
+        ]
+      }
+    },
+    "nfr": {
+      "title": "spec/plans/nfr.md",
+      "stage": "nfr-requirements",
+      "source": "implementation/nfr-requirements.md > Step 6: Generate NFR Requirements Artifacts; implementation/nfr-design.md > Step 6: Generate NFR Design Artifacts",
+      "path": "spec/plans/nfr.md",
+      "when": "nfrReqRun",
+      "requires": [
+        "nfr-requirements-plan"
+      ],
+      "headings": [
+        "^## NFR Requirements\\s*$"
+      ]
+    },
+    "mark-nfr-requirements": {
+      "title": "NFR Requirements marked complete",
+      "stage": "nfr-requirements",
+      "source": "implementation/nfr-requirements.md > Step 9: Record Approval and Update Progress",
+      "path": "runtime-artifacts/aire-state.md",
+      "marker": "^\\s*-\\s*\\[x\\]\\s*NFR Requirements\\b",
+      "requires": [
+        "nfr"
+      ]
+    },
+    "nfr-design-plan": {
+      "title": "spec/spec-generation/nfr-design-generation.md",
+      "stage": "nfr-design",
+      "source": "implementation/nfr-design.md > Step 4: Store Plan",
+      "path": "spec/spec-generation/nfr-design-generation.md",
+      "when": "nfrDesignRun",
+      "requires": [
+        "nfr"
+      ],
+      "done": {
+        "forbid": [
+          {
+            "re": "^\\[Answer\\]:[ \\t]*$",
+            "msg": "has an unanswered [Answer]: tag"
+          }
+        ]
+      }
+    },
+    "nfr-design-section": {
+      "title": "spec/plans/nfr.md ## NFR Design",
+      "stage": "nfr-design",
+      "source": "implementation/nfr-design.md > Step 6: Generate NFR Design Artifacts",
+      "path": "spec/plans/nfr.md",
+      "section": "NFR Design",
+      "noWrite": true,
+      "when": "nfrDesignRun"
+    },
+    "mark-nfr-design": {
+      "title": "NFR Design marked complete",
+      "stage": "nfr-design",
+      "source": "implementation/nfr-design.md > Step 9: Record Approval and Update Progress",
+      "path": "runtime-artifacts/aire-state.md",
+      "marker": "^\\s*-\\s*\\[x\\]\\s*NFR Design\\b",
+      "requires": [
+        "nfr-design-plan",
+        "nfr-design-section"
+      ]
+    },
+    "infrastructure-design-plan": {
+      "title": "spec/spec-generation/infrastructure-design-generation.md",
+      "stage": "infrastructure-design",
+      "source": "implementation/infrastructure-design.md > Step 4: Store Plan",
+      "path": "spec/spec-generation/infrastructure-design-generation.md",
+      "when": "infraRun",
+      "requires": [
+        "executions",
+        "functional-design",
+        "nfr"
+      ],
+      "done": {
+        "forbid": [
+          {
+            "re": "^\\[Answer\\]:[ \\t]*$",
+            "msg": "has an unanswered [Answer]: tag"
+          }
+        ]
+      }
+    },
+    "infrastructure-design": {
+      "title": "spec/plans/infrastructure-design.md",
+      "stage": "infrastructure-design",
+      "source": "implementation/infrastructure-design.md > Step 6: Generate Infrastructure Design Artifacts",
+      "path": "spec/plans/infrastructure-design.md",
+      "when": "infraRun",
+      "requires": [
+        "infrastructure-design-plan"
+      ]
+    },
+    "mark-infrastructure-design": {
+      "title": "Infrastructure Design marked complete",
+      "stage": "infrastructure-design",
+      "source": "implementation/infrastructure-design.md > Step 9: Record Approval and Update Progress",
+      "path": "runtime-artifacts/aire-state.md",
+      "marker": "^\\s*-\\s*\\[x\\]\\s*Infrastructure Design\\b",
+      "requires": [
+        "infrastructure-design"
+      ]
+    },
+    "coverage-verified": {
+      "title": "Requirements coverage verified post-design",
+      "stage": "infrastructure-design",
+      "source": "implementation/infrastructure-design.md > Step 10: Post-Design Requirements Coverage Re-Verification; common/requirements-traceability.md > Rule 4 — Post-design coverage re-verification",
+      "path": "runtime-artifacts/aire-state.md",
+      "noWrite": true,
+      "when": "epicCycle",
+      "patterns": [
+        {
+          "re": "Requirements coverage verified post-design: (\\d+)/\\1 REQ-IDs",
+          "msg": "needs \"Requirements coverage verified post-design: R/R REQ-IDs — <timestamp>\" with full coverage"
+        }
+      ]
+    },
+    "mark-coverage-verified": {
+      "title": "Requirements coverage recorded",
+      "stage": "infrastructure-design",
+      "source": "common/requirements-traceability.md > Rule 4 — Post-design coverage re-verification",
+      "path": "runtime-artifacts/aire-state.md",
+      "marker": "Requirements coverage verified post-design:",
+      "requires": [
+        "stories",
+        "functional-design",
+        "nfr",
+        "infrastructure-design",
+        "application-design",
+        "stories-ticket"
+      ]
+    },
+    "state-cicd": {
+      "title": "aire-state.md ## CI/CD Configuration",
+      "stage": "stop-checkpoint",
+      "source": "common/planning-and-design-flow.md > MANDATORY STOP — After Infrastructure Design, Before Code Generation",
+      "path": "runtime-artifacts/aire-state.md",
+      "section": "CI/CD Configuration",
+      "noWrite": true,
+      "when": "epicCycle",
+      "patterns": [
+        {
+          "re": "Enabled\\W*\\s*(Yes|No)\\b",
+          "msg": "needs \"Enabled: Yes|No\""
+        }
+      ]
+    },
+    "ui-ux-questions": {
+      "title": "spec/spec-generation/ui-ux-design-questions.md",
+      "stage": "stop-checkpoint",
+      "source": "extensions/design/ui-ux/ui-ux-mockups.md > Step 2: Gather the inputs; common/ui-ux-design-standards.md > 1. Design questions",
+      "path": "spec/spec-generation/ui-ux-design-questions.md",
+      "optional": true,
+      "when": "uiuxOn",
+      "done": {
+        "forbid": [
+          {
+            "re": "^\\[Answer\\]:[ \\t]*$",
+            "msg": "has an unanswered [Answer]: tag"
+          }
+        ]
+      },
+      "skipWhen": "uiuxSkipped"
+    },
+    "ui-ux-design": {
+      "title": "spec/plans/ui-ux-design.md",
+      "stage": "stop-checkpoint",
+      "source": "extensions/design/ui-ux/ui-ux-mockups.md > Step 3: Build the mockups + Step 7: Provided designs",
+      "path": "spec/plans/ui-ux-design.md",
+      "when": {
+        "all": [
+          "uiuxOn",
+          {
+            "not": "uiuxProvidedOnly"
+          }
+        ]
+      },
+      "skipWhen": "uiuxSkipped",
+      "requires": [
+        "stories",
+        "ui-ux-questions",
+        "stories-ticket"
+      ],
+      "headings": [
+        "^# UI/UX Design"
+      ],
+      "done": {
+        "headings": [
+          "^# UI/UX Design",
+          "^## Design system",
+          "^## Standards check",
+          "^## Design decisions",
+          "^## Out of scope",
+          "^## Review history"
+        ]
+      }
+    },
+    "ui-ux-design-provided": {
+      "title": "spec/plans/ui-ux-design.md (provided mode)",
+      "stage": "stop-checkpoint",
+      "source": "extensions/design/ui-ux/ui-ux-mockups.md > Step 7: Provided designs",
+      "path": "spec/plans/ui-ux-design.md",
+      "when": {
+        "all": [
+          "uiuxOn",
+          "uiuxProvidedOnly"
+        ]
+      },
+      "skipWhen": "uiuxSkipped",
+      "requires": [
+        "stories",
+        "stories-ticket"
+      ]
+    },
+    "ui-ux-screens": {
+      "title": "spec/plans/ui-ux/SCR-NN-<slug>.html",
+      "stage": "stop-checkpoint",
+      "source": "extensions/design/ui-ux/ui-ux-mockups.md > Step 3: Build the mockups",
+      "path": "spec/plans/ui-ux/SCR-*.html",
+      "when": "uiuxGenerate",
+      "requires": [
+        "ui-ux-questions"
+      ],
+      "cross": [
+        "mockups-self-contained"
+      ],
+      "skipWhen": "uiuxSkipped"
+    },
+    "ui-ux-index": {
+      "title": "spec/plans/ui-ux/index.html",
+      "stage": "stop-checkpoint",
+      "source": "extensions/design/ui-ux/ui-ux-mockups.md > Step 3: Build the mockups + Step 4: Open the mockups for review",
+      "path": "spec/plans/ui-ux/index.html",
+      "when": "uiuxGenerate",
+      "skipWhen": "uiuxSkipped"
+    },
+    "cycle-feature": {
+      "title": "spec/behavior.feature",
+      "stage": "stop-checkpoint",
+      "source": "common/planning-and-design-flow.md > MANDATORY STOP — After Infrastructure Design, Before Code Generation; common/behavior-spec.md > 3. Writing the cycle-level spec/behavior.feature + extensions/testing/gherkin-behavior/gherkin-behavior.md > 3. What `Enabled: No` turns off, and what replaces it",
+      "path": "spec/behavior.feature",
+      "when": "gherkinOn",
+      "requires": [
+        "requirements"
+      ],
+      "forbid": [
+        {
+          "re": "@ignore\\b",
+          "msg": "@ignore is not allowed (behavior-spec.md:447-448)"
+        }
+      ],
+      "patterns": [
+        {
+          "re": "^\\s*(Feature:|#\\s*\\S)",
+          "msg": "needs a Feature: block, or a comment recording that the cycle has no cross-unit journeys (behavior-spec.md:117-119)"
+        }
+      ]
+    },
+    "architecture": {
+      "title": "spec/plans/architecture.md",
+      "stage": "stop-checkpoint",
+      "source": "implementation/architecture-doc.md > 2. Required structure; common/planning-and-design-flow.md > MANDATORY STOP — After Infrastructure Design, Before Code Generation",
+      "path": "spec/plans/architecture.md",
+      "requires": [
+        "executions",
+        "application-design",
+        "functional-design",
+        "nfr",
+        "infrastructure-design",
+        "coverage-verified"
+      ],
+      "headings": [
+        "^# Architecture — \\S",
+        "^>\\s*\\*\\*Version\\*\\*:\\s*\\d+\\.\\d+\\.\\d+",
+        "^>\\s*\\*\\*Derived from\\*\\*:",
+        "^## 1\\. System Context",
+        "^## 2\\. Component Inventory",
+        "^## 3\\. Layering and Boundaries",
+        "^## 4\\. Data Architecture",
+        "^## 5\\. API and Integration Contracts",
+        "^## 6\\. Cross-Cutting Decisions",
+        "^## 7\\. Non-Functional Targets",
+        "^## 8\\. Infrastructure and Deployment",
+        "^## 10\\. Verifiable Constraints",
+        "^## 11\\. Explicitly Out of Scope"
+      ],
+      "cross": [
+        "architecture-shape",
+        "architecture-derived-from"
+      ]
+    },
+    "architecture-delta-section": {
+      "title": "spec/plans/architecture.md ## 9. Delta from the Existing System",
+      "stage": "stop-checkpoint",
+      "source": "implementation/architecture-doc.md > 2. Required structure + 2.1 Diagrams — authored inline in architecture.md",
+      "path": "spec/plans/architecture.md",
+      "section": "9. Delta from the Existing System",
+      "noWrite": true,
+      "when": {
+        "all": [
+          "brownfield",
+          {
+            "exists": "spec/plans/architecture.md"
+          }
+        ]
+      }
+    },
+    "architecture-rubric": {
+      "title": "tests/.evals/rubrics/architecture-rubric.json",
+      "stage": "stop-checkpoint",
+      "source": "implementation/architecture-doc.md > 4. Rubric derivation — mechanical, 1:1; common/eval-framework.md > 3. Rubric derivation (for J1)",
+      "path": "tests/.evals/rubrics/architecture-rubric.json",
+      "parse": "json",
+      "when": "archHasConstraints",
+      "requires": [
+        "architecture"
+      ],
+      "jsonKeys": [
+        "rubricName",
+        "rubricVersion",
+        "derivedFrom",
+        "evalCriteria"
+      ],
+      "cross": [
+        "rubric-matches-section-10"
+      ]
+    },
+    "security-rubric": {
+      "title": "tests/.evals/rubrics/security-rubric.json",
+      "stage": "stop-checkpoint",
+      "source": "implementation/architecture-doc.md > 4.1 Security rubric derivation (for J2) — OWASP-based; common/eval-framework.md > 3. Rubric derivation (for J1)",
+      "path": "tests/.evals/rubrics/security-rubric.json",
+      "parse": "json",
+      "requires": [
+        "architecture"
+      ],
+      "jsonKeys": [
+        "rubricName",
+        "rubricVersion",
+        "derivedFrom",
+        "evalCriteria"
+      ],
+      "cross": [
+        "security-rubric"
+      ]
+    },
+    "eval-config": {
+      "title": "tests/.evals/config.json",
+      "stage": "stop-checkpoint",
+      "source": "common/eval-framework.md > 1. Config resolution + 1.1 ci.roots[] — the working directory is a manifest fact, not a guess made twice; templates/ci/config.schema.json:7-15",
+      "path": "tests/.evals/config.json",
+      "parse": "json",
+      "jsonKeys": [
+        "evalFrameworkVersion",
+        "thresholds",
+        "thresholds.unitTestCoverageMin"
+      ],
+      "done": {
+        "forbid": [
+          {
+            "re": "\"<[a-z][^\"]*>\"",
+            "msg": "still holds a <placeholder> value (eval-framework.md:186-188)"
+          }
+        ]
+      }
+    },
+    "ci-workflow": {
+      "title": ".github/workflows/agentic-eval-pipeline.yml",
+      "stage": "stop-checkpoint",
+      "source": "common/ci-pipeline-generation.md > 2. When it runs + 4.0a TRIGGER — every AIRE integration branch must be covered; templates/ci/TEMPLATE-MANIFEST.md > The ${SLOT} markers in agentic-eval-pipeline.yml.template",
+      "path": ".github/workflows/agentic-eval-pipeline.yml",
+      "parse": "yaml",
+      "when": "ciEnabled",
+      "requires": [
+        "eval-config"
+      ],
+      "patterns": [
+        {
+          "re": "^on:",
+          "msg": "no \"on:\" trigger block"
+        }
+      ],
+      "forbid": [
+        {
+          "re": "pull_request_target",
+          "msg": "pull_request_target is not allowed"
+        },
+        {
+          "re": "\\$\\{(BASE_BRANCH|PR_BRANCH_FILTERS|BEHAVIOR_IMAGE_TAG|SONAR_STEPS|CLAUDE_CODE_VERSION)\\}",
+          "msg": "an unsubstituted template slot remains"
+        }
+      ],
+      "ignoreComments": true
+    },
+    "ci-schema": {
+      "title": "tests/.evals/config.schema.json",
+      "stage": "stop-checkpoint",
+      "source": "templates/ci/TEMPLATE-MANIFEST.md > What copies where; templates/ci/validate-pipeline.sh:371",
+      "path": "tests/.evals/config.schema.json",
+      "parse": "json",
+      "when": "ciEnabled"
+    },
+    "ci-script-static-evals": {
+      "title": "tests/.evals/scripts/run-static-evals.{sh,ps1}",
+      "stage": "stop-checkpoint",
+      "source": "templates/ci/TEMPLATE-MANIFEST.md > What copies where; common/directory-structure.md > Full layout",
+      "path": "tests/.evals/scripts/run-static-evals.{sh,ps1}",
+      "when": "ciEnabled"
+    },
+    "ci-script-validate": {
+      "title": "tests/.evals/scripts/validate-pipeline.{sh,ps1}",
+      "stage": "stop-checkpoint",
+      "source": "templates/ci/TEMPLATE-MANIFEST.md > What copies where; common/ci-pipeline-generation.md > 4.0 VALIDATION GATE — never commit a pipeline that cannot run",
+      "path": "tests/.evals/scripts/validate-pipeline.{sh,ps1}",
+      "when": "ciEnabled"
+    },
+    "ci-behavior-containerfile": {
+      "title": "tests/.evals/behavior/Containerfile",
+      "stage": "stop-checkpoint",
+      "source": "templates/ci/TEMPLATE-MANIFEST.md > What copies where; templates/ci/behavior/Containerfile + extensions/testing/gherkin-behavior/gherkin-behavior.md > 3. What `Enabled: No` turns off, and what replaces it",
+      "path": "tests/.evals/behavior/Containerfile",
+      "when": {
+        "all": [
+          "ciEnabled",
+          "gherkinOn"
+        ]
+      },
+      "patterns": [
+        {
+          "re": "^FROM\\s",
+          "msg": "no FROM line"
+        }
+      ],
+      "forbid": [
+        {
+          "re": "\\$\\{BEHAVIOR_BASE_IMAGE\\}",
+          "msg": "the ${BEHAVIOR_BASE_IMAGE} slot was not substituted"
+        }
+      ],
+      "ignoreComments": true
+    },
+    "ci-behavior-run": {
+      "title": "tests/.evals/behavior/run.sh",
+      "stage": "stop-checkpoint",
+      "source": "templates/ci/TEMPLATE-MANIFEST.md > What copies where; common/behavior-spec.md > 5. Sandboxed execution — Podman, always + extensions/testing/gherkin-behavior/gherkin-behavior.md > 3. What `Enabled: No` turns off, and what replaces it",
+      "path": "tests/.evals/behavior/run.sh",
+      "when": {
+        "all": [
+          "ciEnabled",
+          "gherkinOn"
+        ]
+      }
+    },
+    "sonar": {
+      "title": "sonar-project.properties",
+      "stage": "stop-checkpoint",
+      "source": "common/ci-pipeline-generation.md > 4.1.1 What AIRE generates + 4.1.1a sonar.sources/sonar.tests MUST be disjoint",
+      "path": "sonar-project.properties",
+      "optional": true,
+      "when": "ciEnabled",
+      "forbid": [
+        {
+          "re": "^\\s*sonar\\.(login|token)\\s*=\\s*(?!\\$\\{env\\.)\\S",
+          "msg": "a literal token is in the file — tokens live in GitHub secrets only (ci-pipeline-generation.md:2008-2010)"
+        },
+        {
+          "re": "\\$\\{SONAR_[A-Z_]+\\}",
+          "msg": "an unsubstituted ${SONAR_*} slot remains"
+        }
+      ],
+      "ignoreComments": true
+    },
+    "unit-feature": {
+      "title": "spec/behavior/story-<N.M>.feature (one per story)",
+      "stage": "stop-checkpoint",
+      "source": "implementation/specs-and-test-plans.md > 2. Part A — the behaviour specs + 4.1 Blocking coverage check — runs BEFORE the message is presented; common/behavior-spec.md > 2. Writing the work-unit feature file + extensions/testing/gherkin-behavior/gherkin-behavior.md > 3. What `Enabled: No` turns off, and what replaces it",
+      "path": "spec/behavior/story-{story}.feature",
+      "parse": "gherkin",
+      "when": {
+        "all": [
+          "epicCycle",
+          "gherkinOn"
+        ]
+      },
+      "requires": [
+        "stories",
+        "architecture",
+        "stories-ticket"
+      ],
+      "forbid": [
+        {
+          "re": "@ignore\\b",
+          "msg": "@ignore is not allowed (behavior-spec.md:447-448)"
+        }
+      ],
+      "cross": [
+        "scenarios-tagged",
+        "feature-covers-acs"
+      ]
+    },
+    "ticket-feature": {
+      "title": "spec/behavior/{bug,enhancement}-<TICKET-ID>.feature",
+      "stage": "stop-checkpoint",
+      "source": "implementation/specs-and-test-plans.md > 2. Part A — the behaviour specs; workflows/bug-fix.md > Step 8.5 — STOP CHECKPOINT + extensions/testing/gherkin-behavior/gherkin-behavior.md > 3. What `Enabled: No` turns off, and what replaces it",
+      "path": "spec/behavior/{bug,enhancement}-*.feature",
+      "parse": "gherkin",
+      "when": {
+        "all": [
+          "ticketCycle",
+          "gherkinOn"
+        ]
+      },
+      "requires": [
+        "stories",
+        "architecture",
+        "stories-ticket"
+      ],
+      "forbid": [
+        {
+          "re": "@ignore\\b",
+          "msg": "@ignore is not allowed (behavior-spec.md:447-448)"
+        }
+      ],
+      "cross": [
+        "scenarios-tagged"
+      ]
+    },
+    "test-plan-per-story": {
+      "title": "test-plans/<cycle>/<TICKET-ID>-<title>/ (one per story)",
+      "stage": "stop-checkpoint",
+      "source": "implementation/test-plan.md > Output Location (per story); implementation/specs-and-test-plans.md > 3. Part B — the manual test plans",
+      "path": "test-plans/",
+      "perStory": true,
+      "noWrite": true,
+      "when": "epicCycle",
+      "cross": [
+        "test-plan-folder"
+      ]
+    },
+    "test-plan-summary": {
+      "title": "test-plans/<cycle>/<folder>/test-plan-summary.md",
+      "stage": "stop-checkpoint",
+      "source": "implementation/test-plan.md > Step 5: Generate test-plan-summary.md (always — the story's ve index)",
+      "paths": [
+        "test-plans/*/*/test-plan-summary.md",
+        "test-plans/*/test-plan-summary.md"
+      ],
+      "requires": [
+        "stories",
+        "stories-ticket"
+      ],
+      "headings": [
+        "^# Test Plan Summary — ",
+        "^## Applicable Test Plans",
+        "^## Acceptance Criteria → Test Case Coverage",
+        "^## Execution Record",
+        "^## Open Questions"
+      ],
+      "done": {
+        "patterns": [
+          {
+            "re": "\\*\\*Coverage check\\*\\*: (\\d+)/\\1 acceptance criteria have at least one test case\\. PASS",
+            "msg": "the **Coverage check** line is not n/n PASS — every AC needs a test case (test-plan.md:291-292)"
+          }
+        ]
+      }
+    },
+    "test-plan-steps": {
+      "title": "test-plans/<cycle>/<folder>/<plan>-test-steps.md",
+      "stage": "stop-checkpoint",
+      "source": "implementation/test-plan.md > Step 2: Determine Which Test Plans Apply to THIS Story + Step 3: Manual Test Case Format (MANDATORY for every generated step)",
+      "paths": [
+        "test-plans/*/*/*-test-steps.md",
+        "test-plans/*/*-test-steps.md"
+      ],
+      "optional": true,
+      "requires": [
+        "stories",
+        "stories-ticket"
+      ],
+      "headings": [
+        "^## System Under Test"
+      ],
+      "patterns": [
+        {
+          "re": "^### TC-[A-Z0-9]+-\\d{2} — \\S",
+          "msg": "no \"### TC-<PLAN>-<nn> — <title>\" test case"
+        }
+      ]
+    },
+    "state-specs-and-test-plans": {
+      "title": "aire-state.md ## Behaviour Specs & Test Plans",
+      "stage": "stop-checkpoint",
+      "source": "implementation/specs-and-test-plans.md > 8. State and audit",
+      "path": "runtime-artifacts/aire-state.md",
+      "section": "Behaviour Specs & Test Plans",
+      "noWrite": true,
+      "patterns": [
+        {
+          "re": "AC coverage\\*\\*:\\s*(\\d+)/\\1 \\(scenarios\\) · (\\d+)/\\2 \\(test cases\\)",
+          "msg": "needs \"- **AC coverage**: A/A (scenarios) · A/A (test cases)\" with full coverage"
+        }
+      ]
+    },
+    "mark-specs-and-test-plans": {
+      "title": "Behaviour Specs & Test Plans recorded",
+      "stage": "stop-checkpoint",
+      "source": "implementation/specs-and-test-plans.md > 8. State and audit",
+      "path": "runtime-artifacts/aire-state.md",
+      "marker": "^#{2}\\s+Behaviour Specs & Test Plans\\b",
+      "requires": [
+        "unit-feature",
+        "ticket-feature",
+        "test-plan-per-story",
+        "test-plan-summary",
+        "ui-ux-design",
+        "ui-ux-screens",
+        "ui-ux-design-provided"
+      ]
+    },
+    "mark-design-complete": {
+      "title": "Design complete — awaiting dev-implement",
+      "stage": "stop-checkpoint",
+      "source": "common/planning-and-design-flow.md > MANDATORY STOP — After Infrastructure Design, Before Code Generation (Step 2)",
+      "path": "runtime-artifacts/aire-state.md",
+      "marker": "Design complete — awaiting dev-implement",
+      "requires": [
+        "cycle-feature",
+        "architecture",
+        "architecture-delta-section",
+        "architecture-rubric",
+        "security-rubric",
+        "eval-config",
+        "state-cicd",
+        "ci-workflow",
+        "ci-schema",
+        "ci-script-static-evals",
+        "ci-script-validate",
+        "ci-behavior-containerfile",
+        "ci-behavior-run",
+        "unit-feature",
+        "test-plan-per-story",
+        "test-plan-summary",
+        "state-specs-and-test-plans",
+        "ui-ux-design",
+        "ui-ux-screens",
+        "ui-ux-index",
+        "ui-ux-design-provided"
+      ]
+    },
+    "bug-brief": {
+      "title": "spec/plans/bug-brief.md",
+      "stage": "ticket-intake",
+      "source": "workflows/bug-fix.md > Step 1 — Ticket Capture",
+      "path": "spec/plans/bug-brief.md",
+      "when": "bugCycle",
+      "requires": [
+        "state-tracker"
+      ]
+    },
+    "enhancement-brief": {
+      "title": "spec/plans/enhancement-brief.md",
+      "stage": "ticket-intake",
+      "source": "workflows/enhancement-implement-analysis.md > Step 1 — Ticket Capture",
+      "path": "spec/plans/enhancement-brief.md",
+      "when": "enhCycle",
+      "requires": [
+        "state-tracker"
+      ]
+    },
+    "impact-analysis": {
+      "title": "spec/plans/impact-analysis.md",
+      "stage": "ticket-intake",
+      "source": "workflows/bug-fix.md > 5a. Impact Analysis; workflows/enhancement-implement-analysis.md > Step 5 — Impact Analysis (NO AI-Origin Detection)",
+      "path": "spec/plans/impact-analysis.md",
+      "when": "ticketCycle",
+      "requires": [
+        "bug-brief",
+        "enhancement-brief"
+      ],
+      "headings": [
+        "^# Impact Analysis — ",
+        "^## Affected Files",
+        "^## Blast Radius"
+      ],
+      "patterns": [
+        {
+          "re": "^\\|\\s*File\\s*\\|\\s*Why it must change\\s*\\|",
+          "msg": "the Affected Files table must start \"| File | Why it must change |\""
+        }
+      ]
+    },
+    "unit-state": {
+      "title": "runtime-artifacts/stories/<unit-key>/state.md",
+      "stage": "work-unit",
+      "source": "common/parallel-work-state.md > 3.2 runtime-artifacts/stories/<unit-key>/state.md; implementation/story-selection.md > Step 6: Update Story Tracker (AUTOMATIC — no confirmation)",
+      "path": "runtime-artifacts/stories/{key}/state.md",
+      "scope": "unit",
+      "when": "activeUnit",
+      "headings": [
+        "^# Work-Unit State — "
+      ],
+      "cross": [
+        "tracker-statuses"
+      ],
+      "done": {
+        "headings": [
+          "^## Story Tracker Row",
+          "^## Claim"
+        ]
+      }
+    },
+    "unit-audit": {
+      "title": "runtime-artifacts/stories/<unit-key>/audit.md",
+      "stage": "work-unit",
+      "source": "common/parallel-work-state.md > 3.1 runtime-artifacts/stories/<unit-key>/audit.md; workflows/dev-implement.md > MANDATORY: Audit Entry Format for this Workflow",
+      "path": "runtime-artifacts/stories/{key}/audit.md",
+      "scope": "unit",
+      "headings": [
+        "^# Audit Trail — "
+      ],
+      "cross": [
+        "audit-entries"
+      ]
+    },
+    "unit-feature-own": {
+      "title": "spec/behavior/<unit-key>.feature",
+      "stage": "work-unit",
+      "source": "workflows/dev-implement.md > Code Generation (per-story); workflows/bug-fix-implement.md > Step 4.5 — Verify the Behaviour Spec (MANDATORY — before any code); workflows/enhancement-implement-build.md > Step 11.5 — Verify the Behaviour Spec (MANDATORY — before any code) + extensions/testing/gherkin-behavior/gherkin-behavior.md > 3. What `Enabled: No` turns off, and what replaces it",
+      "path": "spec/behavior/{key}.feature",
+      "scope": "unit",
+      "parse": "gherkin",
+      "when": {
+        "all": [
+          "activeUnit",
+          "gherkinOn"
+        ]
+      },
+      "noWrite": true,
+      "skipWhen": "bugfixStory"
+    },
+    "baseline-regression": {
+      "title": "reports/unit-test-evidence/<unit-key>/baseline-regression.log",
+      "stage": "work-unit",
+      "source": "workflows/dev-implement.md > Step 1 — Keyword Behavior (on invocation) + Step 1.5 — Story Branch checkpoint (MANDATORY); common/work-unit-artifacts.md > E1 — Unit tests + coverage",
+      "path": "reports/unit-test-evidence/{key}/baseline-regression.log",
+      "scope": "unit",
+      "when": "activeUnit",
+      "requires": [
+        "unit-state"
+      ]
+    },
+    "static-baseline": {
+      "title": "reports/eval-evidence/<unit-key>/static/baseline/",
+      "stage": "work-unit",
+      "source": "workflows/dev-implement.md > Step 1.5 — Story Branch checkpoint (MANDATORY); common/work-unit-artifacts.md > E6 — Evals — reports/eval-evidence/<key>/ — always",
+      "path": "reports/eval-evidence/{key}/static/baseline/",
+      "scope": "unit",
+      "when": "activeUnit",
+      "noWrite": true
+    },
+    "story-plan": {
+      "title": "spec/spec-generation/story-<N.M>-code-generation.md",
+      "stage": "work-unit",
+      "source": "workflows/dev-implement.md > Code Generation (per-story); implementation/code-generation.md > Step 2: Create Detailed Story Code Generation Plan",
+      "path": "spec/spec-generation/story-{N.M}-code-generation.md",
+      "scope": "unit",
+      "when": "plainStory",
+      "requires": [
+        "unit-state",
+        "baseline-regression",
+        "static-baseline"
+      ],
+      "patterns": [
+        {
+          "re": "^\\s*(?:[-*+]|\\d+[.)])\\s*\\[[ xX]\\]",
+          "msg": "no checkbox steps (- [ ] / - [x])"
+        }
+      ],
+      "done": {
+        "forbid": [
+          {
+            "re": "^\\s*(?:[-*+]|\\d+[.)])\\s*\\[ \\]",
+            "msg": "has unchecked plan steps — mark each finished step [x] (entry file: Plan-Level Checkbox Enforcement)"
+          }
+        ]
+      },
+      "prereqLevel": "shape"
+    },
+    "bug-plan": {
+      "title": "spec/spec-generation/Bug-generation.md",
+      "stage": "work-unit",
+      "source": "workflows/bug-fix-implement.md > Step 4 — Fix Plan (announced, not gated)",
+      "path": "spec/spec-generation/Bug-generation.md",
+      "when": "bugUnit",
+      "requires": [
+        "bug-brief",
+        "impact-analysis",
+        "baseline-regression"
+      ],
+      "patterns": [
+        {
+          "re": "^\\s*(?:[-*+]|\\d+[.)])\\s*\\[[ xX]\\]",
+          "msg": "no checkbox steps"
+        }
+      ],
+      "done": {
+        "forbid": [
+          {
+            "re": "^\\s*(?:[-*+]|\\d+[.)])\\s*\\[ \\]",
+            "msg": "has unchecked plan steps"
+          }
+        ]
+      },
+      "prereqLevel": "shape"
+    },
+    "enhancement-plan": {
+      "title": "spec/spec-generation/enhancement-generation.md",
+      "stage": "work-unit",
+      "source": "workflows/enhancement-implement-build.md > Step 11 — Implementation Plan (announced, not gated)",
+      "path": "spec/spec-generation/enhancement-generation.md",
+      "when": "enhUnit",
+      "requires": [
+        "enhancement-brief",
+        "impact-analysis",
+        "baseline-regression"
+      ],
+      "patterns": [
+        {
+          "re": "^\\s*(?:[-*+]|\\d+[.)])\\s*\\[[ xX]\\]",
+          "msg": "no checkbox steps"
+        }
+      ],
+      "done": {
+        "forbid": [
+          {
+            "re": "^\\s*(?:[-*+]|\\d+[.)])\\s*\\[ \\]",
+            "msg": "has unchecked plan steps"
+          }
+        ]
+      },
+      "prereqLevel": "shape"
+    },
+    "code": {
+      "title": "Code generation (src/ or the recorded Code Root, tests/unit, tests/api, tests/behavior)",
+      "stage": "work-unit",
+      "source": "implementation/code-generation.md > PART 2: GENERATION (HARD CHECKPOINT); workflows/dev-implement.md > Step 1 — Keyword Behavior (on invocation) + Step 1.5 — Story Branch checkpoint (MANDATORY); common/eval-framework.md > 2.3 Tooling Bootstrap",
+      "codeRoot": true,
+      "alsoPaths": [
+        "tests/unit/**",
+        "tests/api/**",
+        "tests/behavior/**"
+      ],
+      "scope": "unit",
+      "when": "activeUnit",
+      "requires": [
+        "story-plan",
+        "bug-plan",
+        "enhancement-plan",
+        "change-story-doc",
+        "bugfix-story-doc",
+        "unit-feature-own",
+        "baseline-regression",
+        "static-baseline"
+      ],
+      "exceptPaths": [
+        "**/eslint.config.*",
+        "**/.eslintrc*",
+        "**/tsconfig*.json",
+        "**/ruff.toml",
+        "**/mypy.ini",
+        "**/.golangci.{yml,yaml}",
+        "**/checkstyle.xml",
+        "**/.semgrepignore",
+        "**/.gitleaks.toml",
+        "**/cucumber.{js,cjs,mjs,json,yml,yaml}",
+        "**/pytest.ini"
+      ]
+    },
+    "unit-test-run": {
+      "title": "reports/unit-test-evidence/<unit-key>/unit-test-run.log",
+      "stage": "work-unit",
+      "source": "common/work-unit-artifacts.md > E1 — Unit tests + coverage; implementation/code-generation.md > Step 11a: Unit Test & Coverage Step",
+      "path": "reports/unit-test-evidence/{key}/unit-test-run.log",
+      "scope": "unit",
+      "requires": [
+        "baseline-regression"
+      ]
+    },
+    "full-regression": {
+      "title": "reports/unit-test-evidence/<unit-key>/full-regression.log",
+      "stage": "work-unit",
+      "source": "common/work-unit-artifacts.md > E1 — Unit tests + coverage; implementation/code-generation.md > Step 11b: Full Regression checkpoint",
+      "path": "reports/unit-test-evidence/{key}/full-regression.log",
+      "scope": "unit",
+      "requires": [
+        "baseline-regression"
+      ]
+    },
+    "changed-lines-coverage": {
+      "title": "reports/unit-test-evidence/<unit-key>/coverage/changed-lines-coverage.json",
+      "stage": "work-unit",
+      "source": "common/work-unit-artifacts.md > 2.2 coverage/changed-lines-coverage.json",
+      "path": "reports/unit-test-evidence/{key}/coverage/changed-lines-coverage.json",
+      "scope": "unit",
+      "parse": "json",
+      "jsonKeys": [
+        "key",
+        "base",
+        "threshold",
+        "files",
+        "lineCoverage",
+        "status"
+      ],
+      "cross": [
+        "coverage-matches-eval"
+      ]
+    },
+    "reproduction-baseline": {
+      "title": "reports/unit-test-evidence/story-<N.M>/reproduction-baseline.log",
+      "stage": "mid-epic-change",
+      "source": "workflows/epic-bugfix.md > Step 11 — Branch, baselines, reproduction proof, spec edits",
+      "path": "reports/unit-test-evidence/story-{N.M}/reproduction-baseline.log",
+      "scope": "unit",
+      "when": "bugfixStory"
+    },
+    "evidence-manifest": {
+      "title": "reports/<evidence>/<unit-key>/**/evidence-manifest.md",
+      "stage": "work-unit",
+      "source": "common/work-unit-artifacts.md > 2. evidence-manifest.md — one format for every evidence folder",
+      "paths": [
+        "reports/{unit-test-evidence,behavior-test-evidence,api-contract-test-evidence,eval-evidence}/{key}/evidence-manifest.md",
+        "reports/{unit-test-evidence,behavior-test-evidence,api-contract-test-evidence,eval-evidence}/{key}/**/evidence-manifest.md"
+      ],
+      "scope": "unit",
+      "optional": true,
+      "headings": [
+        "^# Evidence Manifest — ",
+        "^## Commands run",
+        "^## Tools",
+        "^## Result",
+        "^## Artifacts"
+      ],
+      "patterns": [
+        {
+          "re": "^\\|\\s*Status\\s*\\|\\s*(PASS|FAIL|ERROR)\\b",
+          "msg": "the field table needs a \"| Status | PASS|FAIL |\" row"
+        }
+      ]
+    },
+    "eval-json": {
+      "title": "reports/eval-evidence/<unit-key>/eval.json",
+      "stage": "work-unit",
+      "source": "common/eval-framework.md > 6. Evidence and output; common/work-unit-artifacts.md > 3. Formats that already exist — use them exactly",
+      "path": "reports/eval-evidence/{key}/eval.json",
+      "scope": "unit",
+      "parse": "json",
+      "requires": [
+        "static-baseline"
+      ],
+      "jsonKeys": [
+        "gates",
+        "verdict"
+      ],
+      "cross": [
+        "eval-consistency"
+      ]
+    },
+    "eval-summary": {
+      "title": "reports/eval-evidence/<unit-key>/eval-summary.md",
+      "stage": "work-unit",
+      "source": "common/eval-framework.md > 6.2 eval-summary.md",
+      "path": "reports/eval-evidence/{key}/eval-summary.md",
+      "scope": "unit",
+      "requires": [
+        "eval-json"
+      ],
+      "headings": [
+        "^###\\s*Eval Scorecard\\b"
+      ],
+      "patterns": [
+        {
+          "re": "^\\|\\s*Gate\\s*\\|\\s*Result\\s*\\|\\s*Threshold\\s*\\|\\s*Status\\s*\\|",
+          "msg": "the table header must be \"| Gate | Result | Threshold | Status |\""
+        }
+      ],
+      "cross": [
+        "summary-matches-eval"
+      ]
+    },
+    "judge-security": {
+      "title": "reports/eval-evidence/<unit-key>/judge/security-score.json",
+      "stage": "work-unit",
+      "source": "common/eval-framework.md > 4. Judge gates — J1 and J2 (BLOCKING); implementation/code-review.md > Phase 3.5: Judge Gates — J1 + J2 (BLOCKING)",
+      "path": "reports/eval-evidence/{key}/judge/security-score.json",
+      "scope": "unit",
+      "parse": "json",
+      "requires": [
+        "security-rubric"
+      ]
+    },
+    "judge-architecture": {
+      "title": "reports/eval-evidence/<unit-key>/judge/architecture-score.json",
+      "stage": "work-unit",
+      "source": "common/eval-framework.md > 4. Judge gates — J1 and J2 (BLOCKING); implementation/code-review.md > Phase 3.5: Judge Gates — J1 + J2 (BLOCKING)",
+      "path": "reports/eval-evidence/{key}/judge/architecture-score.json",
+      "scope": "unit",
+      "parse": "json",
+      "when": "j1Scored",
+      "requires": [
+        "architecture-rubric"
+      ]
+    },
+    "code-review": {
+      "title": "reports/reviews/<unit-key>-code-review-v<X>.md",
+      "stage": "work-unit",
+      "source": "implementation/code-review.md > Phase 3: Document Findings; workflows/dev-implement.md > A. Auto Code Review (MANDATORY, automatic)",
+      "path": "reports/reviews/{key}-code-review-v{any}.md",
+      "scope": "unit",
+      "requires": [
+        "eval-json"
+      ],
+      "headings": [
+        "^# Code Review - ",
+        "^## Review Summary",
+        "^## AC & Requirements Verification",
+        "^## Issues Found",
+        "^## Issue Summary",
+        "^## Approval Status"
+      ],
+      "patterns": [
+        {
+          "re": "^\\*\\*Status\\*\\*:\\s*(APPROVED WITH COMMENTS|APPROVED|CHANGES REQUESTED)\\b",
+          "msg": "**Status** must be APPROVED / APPROVED WITH COMMENTS / CHANGES REQUESTED"
+        }
+      ],
+      "cross": [
+        "review-versions"
+      ],
+      "done": {
+        "cross": [
+          "review-latest-clean"
+        ]
+      }
+    },
+    "security-review": {
+      "title": "reports/code-security-reviews/<unit-key>-security-review-v<X>.md",
+      "stage": "work-unit",
+      "source": "agents/code-security-review-agent.md > Step 4: Report Generation",
+      "path": "reports/code-security-reviews/{key}-security-review-v{any}.md",
+      "scope": "unit",
+      "headings": [
+        "^# Code Security Review Report",
+        "^## Executive Summary",
+        "^## Findings Summary Table",
+        "^## Security Baseline Compliance Matrix"
+      ]
+    },
+    "artifact-check": {
+      "title": "reports/eval-evidence/<unit-key>/artifact-check.md",
+      "stage": "work-unit",
+      "source": "common/work-unit-artifacts.md > 5. Artifact Completeness Check — before the commit (SH-LOOP-16); workflows/dev-implement.md > D. Commit, Push & Raise PR",
+      "path": "reports/eval-evidence/{key}/artifact-check.md",
+      "scope": "unit",
+      "requires": [
+        "eval-json",
+        "eval-summary",
+        "code-review",
+        "security-review",
+        "judge-security",
+        "judge-architecture",
+        "unit-test-run",
+        "full-regression",
+        "changed-lines-coverage",
+        "unit-audit",
+        "unit-state",
+        "ticket-summary",
+        "test-impact"
+      ]
+    },
+    "test-impact": {
+      "title": "reports/eval-evidence/<unit-key>/test-impact-reconciliation.md",
+      "stage": "mid-epic-change",
+      "source": "workflows/epic-enhance.md > Step 12 — Test Impact Reconciliation (SH-LOOP-15); workflows/epic-bugfix.md > Step 14 — Test Impact Reconciliation (SH-LOOP-15)",
+      "path": "reports/eval-evidence/{key}/test-impact-reconciliation.md",
+      "scope": "unit",
+      "when": {
+        "any": [
+          "changeStory",
+          "bugfixStory"
+        ]
+      },
+      "requires": [
+        "eval-json"
+      ]
+    },
+    "ticket-summary": {
+      "title": "reports/ticket-summary/{key}-summary.md (bug)",
+      "stage": "work-unit",
+      "source": "workflows/bug-fix-implement.md > Step 3 — BASELINE Regression Run (BEFORE any change) + Step 7 — FULL Regression Gate (after the fix); common/work-unit-artifacts.md > E11 — Ticket summary",
+      "path": "reports/ticket-summary/{key}-summary.md",
+      "scope": "unit",
+      "when": "bugUnit",
+      "requires": [
+        "baseline-regression"
+      ],
+      "headingsAny": [
+        "^## Baseline Regression"
+      ],
+      "done": {
+        "headingsAny": [
+          "^## Full Regression"
+        ]
+      }
+    },
+    "ticket-summary-enhancement": {
+      "title": "reports/ticket-summary/{key}-summary.md (enhancement)",
+      "stage": "work-unit",
+      "source": "workflows/enhancement-implement-build.md > Step 10 — BASELINE Regression Run (BEFORE any change) + Step 14 — FULL Regression Gate (after the change)",
+      "path": "reports/ticket-summary/{key}-summary.md",
+      "scope": "unit",
+      "when": "enhUnit",
+      "requires": [
+        "baseline-regression"
+      ]
+    },
+    "ci-manifest-fragment": {
+      "title": "tests/.evals/ci-manifest.d/<unit-key>.json",
+      "stage": "work-unit",
+      "source": "common/work-unit-artifacts.md > E9 — Manifest fragment; workflows/dev-implement.md > D. Commit, Push & Raise PR",
+      "path": "tests/.evals/ci-manifest.d/{key}.json",
+      "scope": "unit",
+      "parse": "json",
+      "when": "ciEnabled",
+      "requires": [
+        "artifact-check"
+      ]
+    },
+    "change-story-doc": {
+      "title": "spec/plans/change-story-<N.M>.md",
+      "stage": "mid-epic-change",
+      "source": "workflows/epic-enhance.md > Step 6 — Write THE ONE document: spec/plans/change-story-<N.M>.md",
+      "path": "spec/plans/change-story-{N.M}.md",
+      "scope": "unit",
+      "when": "changeStory",
+      "requires": [
+        "stories",
+        "stories-ticket"
+      ],
+      "headings": [
+        "^# Change Story \\d+\\.\\d+ — ",
+        "^## 1\\. The change",
+        "^## 2\\. Impact — code",
+        "^## 3\\. Impact — stories and acceptance criteria",
+        "^## 4\\. The change story",
+        "^## 5\\. Test impact",
+        "^## 6\\. Implementation plan",
+        "^## 7\\. Tracker and state actions on approval",
+        "^## 8\\. Warnings",
+        "^## 9\\. Decisions & assumptions",
+        "^## 10\\. Revision log"
+      ],
+      "done": {
+        "forbid": [
+          {
+            "re": "^\\s*-\\s*\\[ \\]\\s*Step",
+            "msg": "Section 6 has unchecked plan steps"
+          }
+        ]
+      },
+      "prereqLevel": "shape"
+    },
+    "change-spec-doc": {
+      "title": "spec/plans/change-spec-<X.Y>.md",
+      "stage": "mid-epic-change",
+      "source": "workflows/epic-enhance.md > Step 4 — Route on the state of each affected story + Step 6 — Write THE ONE document: spec/plans/change-story-<N.M>.md",
+      "path": "spec/plans/change-spec-{any}.md",
+      "requires": [
+        "stories",
+        "stories-ticket"
+      ],
+      "headings": [
+        "^# Change \\w+ \\d+\\.\\d+ — ",
+        "^## 1\\. The change",
+        "^## 3\\. Impact — stories and acceptance criteria",
+        "^## 10\\. Revision log"
+      ],
+      "optional": true
+    },
+    "bugfix-story-doc": {
+      "title": "spec/plans/bugfix-story-<N.M>.md",
+      "stage": "mid-epic-change",
+      "source": "workflows/epic-bugfix.md > Step 8 — Write THE ONE document: spec/plans/bugfix-story-<N.M>.md",
+      "path": "spec/plans/bugfix-story-{N.M}.md",
+      "scope": "unit",
+      "when": "bugfixStory",
+      "requires": [
+        "stories",
+        "stories-ticket"
+      ],
+      "headings": [
+        "^# Bugfix Story \\d+\\.\\d+ — ",
+        "^## 1\\. The defect",
+        "^## 2\\. Reproduction",
+        "^## 3\\. Root cause and blast radius",
+        "^## 4\\. Impact — stories and acceptance criteria",
+        "^## 5\\. The bugfix story",
+        "^## 6\\. AI-origin",
+        "^## 7\\. Test impact",
+        "^## 8\\. Fix plan",
+        "^## 9\\. Tracker and state actions on approval",
+        "^## 10\\. Decisions & assumptions"
+      ],
+      "done": {
+        "forbid": [
+          {
+            "re": "^\\s*(?:[-*+]|\\d+[.)])\\s*\\[ \\]",
+            "msg": "Section 8 has unchecked fix-plan steps"
+          }
+        ]
+      },
+      "prereqLevel": "shape"
+    },
+    "cr-change-request": {
+      "title": "spec/plans/change-requests/CR-<n>/change-request.md",
+      "stage": "mid-epic-change",
+      "source": "templates/change-request/change-request.TEMPLATE.md; workflows/epic-change-request.md > 7.2 The bundle; common/change-request-rules.md > Section 4 — CR16 write allow-list",
+      "path": "spec/plans/change-requests/CR-{any}/change-request.md",
+      "requires": [
+        "requirements",
+        "stories",
+        "stories-ticket"
+      ],
+      "headings": [
+        "^# CR-\\d+ — ",
+        "^## 1\\. The change",
+        "^## 2\\. Requirements — delta and versions",
+        "^## 3\\. Impact — stories, acceptance criteria and tests",
+        "^## 4\\. Resolution — what this CR does",
+        "^## 5\\. Test impact",
+        "^## 6\\. Implementation plan",
+        "^## 7\\. Tracker, state and dependency actions on approval",
+        "^## 8\\. Warnings",
+        "^## 9\\. Decisions & assumptions",
+        "^## 10\\. Revision log"
+      ],
+      "cross": [
+        "cr-builds-story"
+      ],
+      "optional": true
+    },
+    "cr-requirements-delta": {
+      "title": "spec/plans/change-requests/CR-<n>/requirements-delta.md",
+      "stage": "mid-epic-change",
+      "source": "templates/change-request/requirements-delta.TEMPLATE.md; common/requirement-versioning.md > 2. The four classifications",
+      "path": "spec/plans/change-requests/CR-{any}/requirements-delta.md",
+      "requires": [
+        "requirements"
+      ],
+      "headings": [
+        "^# CR-\\d+ — Requirements Delta",
+        "^## Summary",
+        "^## AMENDED",
+        "^## ADDED",
+        "^## SUPERSEDED",
+        "^## Coverage matrix after this CR",
+        "^## Version self-check"
+      ],
+      "forbid": [
+        {
+          "re": "^## ADDED\\b(?:(?!^## )[\\s\\S])*?^###\\s+REQ-(?:F|NF)-\\d+@v1\\b",
+          "msg": "an ADDED requirement never carries @v1 (requirement-versioning.md RV-3)"
+        }
+      ],
+      "optional": true
+    },
+    "cr-impact-ledger": {
+      "title": "spec/plans/change-requests/CR-<n>/impact-ledger.md",
+      "stage": "mid-epic-change",
+      "source": "templates/change-request/impact-ledger.TEMPLATE.md",
+      "path": "spec/plans/change-requests/CR-{any}/impact-ledger.md",
+      "requires": [
+        "stories",
+        "stories-ticket"
+      ],
+      "headings": [
+        "^# CR-\\d+ — Impact Ledger",
+        "^## 1\\. Requirement → story",
+        "^## 2\\. Story → acceptance criteria",
+        "^## 3\\. Story → code",
+        "^## 4\\. Story → tests and contracts",
+        "^## 5\\. State and routing input",
+        "^## 6\\. Concurrency",
+        "^## 7\\. Impact tags",
+        "^## 8\\. Unresolved"
+      ],
+      "optional": true
+    },
+    "pr-feedback-ledger": {
+      "title": "reports/pr-feedback/<unit-key>/round-<R>/feedback-ledger.md",
+      "stage": "pr-fix",
+      "source": "workflows/pr-fix.md > Step 5 — Triage into the Feedback Ledger",
+      "path": "reports/pr-feedback/{key}/round-{any}/feedback-ledger.md",
+      "scope": "unit",
+      "headings": [
+        "^# Feedback Ledger — PR #\\d+"
+      ],
+      "patterns": [
+        {
+          "re": "^\\|\\s*ID\\s*\\|\\s*Source\\s*\\|\\s*Author\\s*\\|\\s*Where\\s*\\|",
+          "msg": "the ledger table must start \"| ID | Source | Author | Where |\""
+        }
+      ],
+      "forbid": [
+        {
+          "re": "^\\|\\s*FB-\\d{2}\\s*\\|(?:[^|]*\\|){4}\\s*(?!FIX-CODE|FIX-TEST|CI-FAILURE|AMEND-AC|CONFLICT|ANSWER|DECLINE|DEFER|ALREADY-ADDRESSED)[A-Z][^|]*\\|",
+          "msg": "a row's Class is not one of FIX-CODE, FIX-TEST, CI-FAILURE, AMEND-AC, CONFLICT, ANSWER, DECLINE, DEFER, ALREADY-ADDRESSED"
+        }
+      ]
+    },
+    "pr-fix-plan": {
+      "title": "spec/spec-generation/<unit-key>-pr-fix-round-<R>.md",
+      "stage": "pr-fix",
+      "source": "workflows/pr-fix.md > Step 9 — Fix plan (announced, not approved)",
+      "path": "spec/spec-generation/{key}-pr-fix-round-{any}.md",
+      "scope": "unit",
+      "requires": [
+        "pr-feedback-ledger"
+      ],
+      "patterns": [
+        {
+          "re": "FB-\\d{2}",
+          "msg": "no step is tagged with its FB-NN feedback item"
+        }
+      ],
+      "done": {
+        "forbid": [
+          {
+            "re": "^\\s*(?:[-*+]|\\d+[.)])\\s*\\[ \\]",
+            "msg": "has unchecked plan steps"
+          }
+        ]
+      },
+      "prereqLevel": "shape"
+    },
+    "pr-resolution-summary": {
+      "title": "reports/pr-feedback/<unit-key>/round-<R>/resolution-summary.md",
+      "stage": "pr-fix",
+      "source": "workflows/pr-fix.md > Step 14 — Scorecard, manifest, commit, CI preflight, push",
+      "path": "reports/pr-feedback/{key}/round-{any}/resolution-summary.md",
+      "scope": "unit",
+      "requires": [
+        "pr-feedback-ledger",
+        "pr-fix-plan"
+      ]
+    },
+    "re-delta": {
+      "title": "spec/plans/delta/<CYCLE-ID>-<slug>/delta.md",
+      "stage": "cycle-close",
+      "source": "agents/archive-epic-agent.md > Step 3: Generate the Reverse-Engineering Delta",
+      "paths": [
+        "spec/plans/delta/{any}/delta.md",
+        "aire-archives/{epics,bugs,enhancements}/{any}/spec/plans/delta/{any}/delta.md"
+      ],
+      "headings": [
+        "^# RE Delta — ",
+        "^## Summary",
+        "^## Changed Surfaces",
+        "^## Impacted Deep-Dive Areas",
+        "^## Resolved",
+        "^## Notes"
+      ],
+      "patterns": [
+        {
+          "re": "^>\\s*\\*\\*Commit range\\*\\*:\\s*[0-9a-f]{7,40}\\.\\.[0-9a-f]{7,40}",
+          "msg": "needs \"> **Commit range**: <sha>..<sha>\""
+        }
+      ],
+      "forbid": [
+        {
+          "re": "\\b(old_string|new_string)\\b",
+          "msg": "a delta records changes, never edit payloads (archive-epic-agent.md:228-230)"
+        }
+      ],
+      "optional": true
+    },
+    "archive-manifest": {
+      "title": "aire-archives/<type>/<ID>-<slug>/archive-manifest.md",
+      "stage": "cycle-close",
+      "source": "agents/archive-epic-agent.md > Step 5: Create the Epic Archive",
+      "path": "aire-archives/{epics,bugs,enhancements}/{any}/archive-manifest.md",
+      "requires": [
+        "re-delta"
+      ],
+      "headings": [
+        "^# Cycle Archive Manifest"
+      ],
+      "patterns": [
+        {
+          "re": "^-\\s*\\*\\*Cycle\\*\\*:",
+          "msg": "needs \"- **Cycle**:\""
+        },
+        {
+          "re": "^-\\s*\\*\\*Archived\\*\\*:\\s*\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})",
+          "msg": "needs \"- **Archived**: <ISO 8601>\""
+        }
+      ],
+      "optional": true
+    },
+    "stitch-ledger": {
+      "title": "aire-archives/stitch-ledger.md",
+      "stage": "post-merge",
+      "source": "agents/stitch-delta-agent.md > 2.1 The ledger + Step 5: Append the Ledger Row(s)",
+      "path": "aire-archives/stitch-ledger.md",
+      "headings": [
+        "^# Stitch Ledger — "
+      ],
+      "patterns": [
+        {
+          "re": "^\\|\\s*Cycle\\s*\\|\\s*Ticket\\s*\\|\\s*Delta Folder\\s*\\|\\s*Stitched At\\s*\\|",
+          "msg": "the table header must start \"| Cycle | Ticket | Delta Folder | Stitched At |\""
+        }
+      ],
+      "cross": [
+        "ledger-unique-delta"
+      ],
+      "optional": true
+    },
+    "local-re-ledger": {
+      "title": "aire-archives/local-re/stitch-ledger.md",
+      "stage": "post-merge",
+      "source": "agents/stitch-delta-local-agent.md > Step 2: Discover Pending Deltas + Step 5: Ledger, Commit and PR — never directly to base",
+      "path": "aire-archives/local-re/stitch-ledger.md",
+      "headings": [
+        "^# Local RE Stitch Ledger — "
+      ],
+      "patterns": [
+        {
+          "re": "^\\|\\s*Cycle\\s*\\|\\s*Ticket\\s*\\|\\s*Delta Folder\\s*\\|\\s*Stitched At\\s*\\|",
+          "msg": "the table header must start \"| Cycle | Ticket | Delta Folder | Stitched At |\""
+        }
+      ],
+      "cross": [
+        "ledger-unique-delta"
+      ],
+      "optional": true
+    },
+    "security-audit-standalone": {
+      "title": "reports/code-security-reviews/security-review-<date>.md",
+      "stage": "standalone",
+      "source": "agents/code-security-review-agent.md > Step 4: Report Generation + Report Structure",
+      "path": "reports/code-security-reviews/security-review-*.md",
+      "optional": true,
+      "headings": [
+        "^# Code Security Review Report",
+        "^## Executive Summary",
+        "^## Findings Summary Table",
+        "^## Security Baseline Compliance Matrix"
+      ]
+    },
+    "playwright-automation-summary": {
+      "title": "tests/e2e/automation/<TICKET-ID>.md (Playwright automation summary)",
+      "stage": "standalone",
+      "source": "extensions/testing/playwright-automation/playwright-automation.md > Rule PW-10: Summary and Run Log",
+      "path": "tests/e2e/automation/*.md",
+      "exceptPaths": [
+        "tests/e2e/automation/*.runs.md"
+      ],
+      "when": "playwrightModule",
+      "optional": true,
+      "headings": [
+        "^# Playwright Automation — ",
+        "^## Source$",
+        "^## Cases$",
+        "^## Healer$",
+        "^## Code Review$",
+        "^## Changes This Run$",
+        "^## Defects$"
+      ],
+      "patterns": [
+        {
+          "re": "^\\|\\s*TC\\s*\\|\\s*Plan file\\s*\\|\\s*Priority\\s*\\|\\s*Selected\\s*\\|\\s*State\\s*\\|\\s*Reason\\s*\\|\\s*Spec\\s*\\|\\s*Checks\\s*\\|\\s*Preconditions\\s*\\|\\s*Cleanup\\s*\\|\\s*Healed\\s*\\|\\s*Case hash\\s*\\|",
+          "msg": "the ## Cases table header must be \"| TC | Plan file | Priority | Selected | State | Reason | Spec | Checks | Preconditions | Cleanup | Healed | Case hash |\""
+        }
+      ]
+    }
+  }
+}
