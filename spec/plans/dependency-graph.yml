@@ -1,0 +1,23 @@
+version: 1
+generated_at: 2026-12-18
+team_size: 2
+
+shared_files:
+  - public/app.js
+
+stories:
+  - id: "2.1"
+    title: Frontend shows the backend validation error
+    tracker_id: "8"
+    requires: []
+    enables: []
+  - id: "2.2"
+    title: Frontend shows a message when the request fails
+    tracker_id: "9"
+    requires: []
+    enables: []
+  - id: "2.3"
+    title: Frontend shows the created invoice
+    tracker_id: "10"
+    requires: []
+    enables: []
