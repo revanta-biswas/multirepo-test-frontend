@@ -1,0 +1,37 @@
+{
+  "rubricName": "Architectural Alignment — Invoice web page (frontend), EPIC-1",
+  "rubricVersion": "1.0.0",
+  "derivedFrom": [
+    "spec/plans/architecture.md#10-verifiable-constraints"
+  ],
+  "evalCriteria": [
+    {
+      "id": "ARCH-01",
+      "metric": "Pure message logic",
+      "weight": 0.3,
+      "prompt": "In the diff, `public/messages.js` references none of `document`, `window`, `fetch`, `localStorage`, `setTimeout`; and `public/app.js` contains no message string literal from the table in Section 5. Score 0 if either is violated.",
+      "source": "spec/plans/cross-repo-context.md (Touchpoints per Repo, frontend)"
+    },
+    {
+      "id": "ARCH-02",
+      "metric": "Server text is rendered as text",
+      "weight": 0.3,
+      "prompt": "No changed line passes server-derived data to `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write` or `eval`. Score 0 on any occurrence.",
+      "source": "spec/plans/stories.md (2.1 AC-1), Security Baseline"
+    },
+    {
+      "id": "ARCH-03",
+      "metric": "Submit handler never throws",
+      "weight": 0.25,
+      "prompt": "In the changed submit handler, find each `await fetch` and `await res.json()`; score 0 if any can reject without being caught by a `catch` that sets the message.",
+      "source": "spec/plans/stories.md (2.2 AC-4)"
+    },
+    {
+      "id": "ARCH-04",
+      "metric": "Request contract unchanged",
+      "weight": 0.15,
+      "prompt": "Compare the request-building code in the diff with the current `public/app.js` lines 5-17; score 0 if a URL, header, field name or the `Number(...)` conversions changed or a field was added.",
+      "source": "spec/plans/requirements.md (REQ-NF-01), spec/plans/stories.md (2.3 AC-3)"
+    }
+  ]
+}

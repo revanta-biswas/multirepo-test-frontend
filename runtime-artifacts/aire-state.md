@@ -7,7 +7,7 @@
 ## Project Information
 - **Project Type**: Brownfield
 - **Start Date**: 2026-12-18T07:34:16Z
-- **Current Stage**: PLANNING - Workflow Planning complete (multi-repo epic EPIC-1, frontend slice)
+- **Current Stage**: IMPLEMENTATION - Design complete — awaiting dev-implement (multi-repo epic EPIC-1, frontend slice)
 
 ## Workspace State
 - **Existing Code**: Yes
@@ -22,11 +22,11 @@
 - [x] Dependency Graph - 2026-12-18T07:34:16Z
 - [x] Workflow Planning - 2026-12-18T07:42:51Z (spec/plans/executions.md)
 - [x] Application Design - SKIPPED (no new components; change stays inside public/app.js)
-- [ ] Functional Design - SKIP (rules are in the ACs)
-- [ ] NFR Requirements - SKIP (Security Baseline covers textContent rendering)
-- [ ] NFR Design - SKIP
-- [ ] Infrastructure Design - SKIP
-- [ ] MANDATORY STOP: CI/CD opt-in, behavior.feature, architecture.md and rubrics, per-story .feature and test plans
+- [x] Functional Design - SKIPPED (rules are in the ACs)
+- [x] NFR Requirements - SKIPPED (Security Baseline covers textContent rendering)
+- [x] NFR Design - SKIPPED
+- [x] Infrastructure Design - SKIPPED
+- [x] MANDATORY STOP: CI/CD opt-in (No), behavior.feature, architecture.md v1.0.0 and rubrics, per-story .feature and test plans - 2026-12-18T07:49:52Z
 
 ## Context Project
 - Context Folder: spec/context-project/
@@ -83,3 +83,22 @@ Ready stories (no prerequisites): 2.1, 2.2, 2.3.
 | frontend | . | https://github.com/revanta-biswas/multirepo-test-frontend.git | repo | main |
 | backend | ../backend | https://github.com/revanta-biswas/multirepo-test-backend.git | repo | main |
 
+
+## CI/CD Configuration
+- Enabled: No
+- Source: user opt-out
+- Recorded: 2026-12-18T07:44:36Z
+
+## Requirements Traceability
+- Requirements coverage verified post-design: 4/4 REQ-IDs — 2026-12-18T07:46:05Z
+
+## Behaviour Specs & Test Plans
+- **Work units covered**: 3
+- **Behaviour contracts**: spec/behavior/ — 3 file(s), 20 scenarios
+- **Manual test plans**: test-plans/EPIC-1-robust-invoice-validation/ — 3 folder(s), 25 test cases
+- **Test Plan PR**: https://github.com/revanta-biswas/multirepo-test-frontend/pull/11
+- **AC coverage**: 11/11 (scenarios) · 11/11 (test cases)
+- **Approved**: 2026-12-18T07:49:52Z
+
+## Design Status
+- Design complete — awaiting dev-implement

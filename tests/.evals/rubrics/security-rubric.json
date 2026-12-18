@@ -1,0 +1,42 @@
+{
+  "rubricName": "Security — OWASP Top 10:2025 — Invoice web page (frontend), EPIC-1",
+  "rubricVersion": "1.0.0",
+  "derivedFrom": ["OWASP Top 10:2025", "spec/plans/architecture.md"],
+  "evalCriteria": [
+    {
+      "id": "SEC-01", "owasp": "A05:2025",
+      "metric": "Injection",
+      "weight": 0.35,
+      "prompt": "Check every path in the diff where text from the server reply or from the form reaches the page. Score 0 if any changed line writes such text with innerHTML, outerHTML, insertAdjacentHTML, document.write, eval or new Function instead of textContent or value. Cite the file and line.",
+      "source": "https://owasp.org/Top10/2025/A05_2025-Injection/"
+    },
+    {
+      "id": "SEC-02", "owasp": "A10:2025",
+      "metric": "Mishandling of Exceptional Conditions",
+      "weight": 0.25,
+      "prompt": "Check every error path in the diff. Score 0 if any fetch, response parsing or message-building call can throw out of the submit handler uncaught, or if a caught error shows the page user a stack trace, an exception message or the raw reply body. Cite the file and line.",
+      "source": "https://owasp.org/Top10/2025/A10_2025-Mishandling_of_Exceptional_Conditions/"
+    },
+    {
+      "id": "SEC-03", "owasp": "A09:2025",
+      "metric": "Security Logging and Alerting Failures",
+      "weight": 0.15,
+      "prompt": "Check every logging call in the diff (console.log, console.error, console.debug and similar). Score 0 if any changed log call writes the customer id, the invoice lines or the server reply body. Cite the file and line.",
+      "source": "https://owasp.org/Top10/2025/A09_2025-Security_Logging_and_Alerting_Failures/"
+    },
+    {
+      "id": "SEC-04", "owasp": "A03:2025",
+      "metric": "Software Supply Chain Failures",
+      "weight": 0.15,
+      "prompt": "Check the diff for new dependencies and new script sources. Score 0 if the diff adds a package to package.json, loads a script from another origin (a script tag whose src is not on this site), or adds a build or install step that fetches code. Cite the file and line.",
+      "source": "https://owasp.org/Top10/2025/A03_2025-Software_Supply_Chain_Failures/"
+    },
+    {
+      "id": "SEC-05", "owasp": "A02:2025",
+      "metric": "Security Misconfiguration",
+      "weight": 0.10,
+      "prompt": "Check the diff for changes to src/serve.js, response headers or the API address. Score 0 if the diff hard-codes a backend address in public/ code instead of using window.API_URL, or weakens how static files are resolved or served. Cite the file and line.",
+      "source": "https://owasp.org/Top10/2025/A02_2025-Security_Misconfiguration/"
+    }
+  ]
+}

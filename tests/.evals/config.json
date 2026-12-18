@@ -1,0 +1,58 @@
+{
+  "evalFrameworkVersion": "1.0.0",
+  "scope": "changed-files",
+  "retryLimitForSelfRepair": 3,
+  "thresholds": {
+    "lintErrorsAllowedDelta": 0,
+    "typeErrorsAllowed": 0,
+    "semgrepFindingsAllowed": { "critical": 0, "high": 0, "medium": 5 },
+    "dependencyVulnerabilitiesAllowed": { "critical": 0, "high": 0 },
+    "disallowedLicenses": ["GPL-2.0", "GPL-3.0", "AGPL-3.0", "SSPL-1.0"],
+    "maxCyclomaticComplexity": 12,
+    "secretFindingsAllowed": 0,
+    "unitTestCoverageMin": 90.0,
+    "behaviorScenarioPassRateMin": 100.0,
+    "llmJudgeArchitectureScoreMin": 0.85,
+    "llmJudgeSecurityScoreMin": 0.85,
+    "securityVulnerabilitiesAllowed": 0
+  },
+  "behavior": {
+    "enabled": true,
+    "containerRuntime": "podman",
+    "image": "aire-behavior:local",
+    "containerfile": "tests/.evals/behavior/Containerfile",
+    "entrypoint": "tests/.evals/behavior/run.sh"
+  },
+  "sonarqube": { "enabled": false },
+  "playwright": { "enabled": false },
+  "judge": { "model": "claude-sonnet-5-5", "rubricVersion": "1.0.0" },
+  "ci": {
+    "baseBranch": "main",
+    "integrationBranchPrefixes": ["epic", "bug", "enh", "ci", "story", "ve"],
+    "manifestState": "resolved",
+    "roots": [
+      {
+        "root": ".",
+        "stack": "node",
+        "runtimeVersion": "24",
+        "markerFile": "package.json",
+        "installCommands": [],
+        "buildCommand": null,
+        "coverageCommand": "node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=lcov.info tests/unit/",
+        "dependsOn": [],
+        "toolchainSetup": [],
+        "coverageReportPath": "lcov.info",
+        "coverageFormat": "lcov",
+        "sourcePaths": ["public", "src"],
+        "testPaths": ["tests/unit"],
+        "tools": ["semgrep", "gitleaks"],
+        "toolInstallCommands": {
+          "semgrep": "pip install \"semgrep==1.127.0\"",
+          "gitleaks": "gitleaks_version=8.21.2; curl -sSfL \"https://github.com/gitleaks/gitleaks/releases/download/v${gitleaks_version}/gitleaks_${gitleaks_version}_linux_x64.tar.gz\" | tar xz -C /usr/local/bin gitleaks"
+        }
+      }
+    ],
+    "gates": ["D1_lint", "D2_types", "D3_sast", "D4_deps", "D5_licenses", "D6_complexity", "D7_secrets",
+              "unitCoverage", "behaviorB1", "behaviorB2", "behaviorB3", "J1_architecture", "J2_security"]
+  }
+}
